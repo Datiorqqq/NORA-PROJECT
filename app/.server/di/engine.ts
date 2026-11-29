@@ -72,8 +72,7 @@ function compareDeadlines<T extends DeadlineItem>(
 
 function compareIds(left: DeadlineItem, right: DeadlineItem): number {
   return (
-    compareText(left.courseId, right.courseId) ||
-    compareText(left.assignmentId, right.assignmentId)
+    compareText(left.courseId, right.courseId) || compareText(left.assignmentId, right.assignmentId)
   );
 }
 
@@ -175,9 +174,10 @@ export function runLocalDi<T extends DeadlineItem>({
   );
   return {
     operation: query.operation,
-    status: needsKnownDate && unknownDates > 0 && unknownDates === entries.length
-      ? "insufficient_data"
-      : "ok",
+    status:
+      needsKnownDate && unknownDates > 0 && unknownDates === entries.length
+        ? "insufficient_data"
+        : "ok",
     items,
     asOfUtc,
     timezone,
