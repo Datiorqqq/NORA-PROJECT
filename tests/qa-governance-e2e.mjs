@@ -11,10 +11,10 @@ const headers = {
   Accept: "application/vnd.github+json",
   "X-GitHub-Api-Version": "2022-11-28",
   "User-Agent": "nora-qa-governance-e2e",
-  ...(process.env.GITHUB_TOKEN
-    ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
-    : {}),
 };
+if (process.env.GITHUB_TOKEN) {
+  headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+}
 
 if (!Number.isInteger(attempts) || attempts < 1 || attempts > 36) {
   throw new Error("QA_E2E_ATTEMPTS must be an integer between 1 and 36");
@@ -85,7 +85,7 @@ await check("QA HTTP deployment matches main HEAD", async () => {
       ) {
         return;
       }
-      diagnostic = `HTTP ${response.status}; branch=${sourceBranch}; sha=${sha}; expected=${expectedSha}`;
+      diagnostic = JSON.stringify({ status: response.status, sourceBranch, sha, expectedSha });
     } catch (error) {
       diagnostic = error.message;
     }
