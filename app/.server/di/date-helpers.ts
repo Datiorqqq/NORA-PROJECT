@@ -26,4 +26,3 @@ export function localDay(time: number, formatter: Intl.DateTimeFormat): string {
   const field = (type: "year" | "month" | "day") => parts.find((part) => part.type === type)?.value;
   return `${field("year")}-${field("month")}-${field("day")}`;
 }
-
