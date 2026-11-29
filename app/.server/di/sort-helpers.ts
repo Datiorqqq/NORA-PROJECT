@@ -20,4 +20,3 @@ function compareIds(left: DeadlineItem, right: DeadlineItem): number {
     compareText(left.courseId, right.courseId) || compareText(left.assignmentId, right.assignmentId)
   );
 }
-
