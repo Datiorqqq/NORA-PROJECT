@@ -2,6 +2,7 @@ import type { Dated, DeadlineItem, LocalDiInput, LocalDiResult } from "./engine.
 import { calendarDate, localDay, utcMillis } from "./date-helpers";
 import { compareDeadlines } from "./sort-helpers";
 
+export type { LocalDiQuery } from "./engine.types";
 /**
  * Compute deterministic deadline facts for assignments already authorized by the caller.
  * Never fetch Moodle data, infer submission state, or generate a study schedule here.
