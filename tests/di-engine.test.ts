@@ -50,16 +50,22 @@ describe("Local DI deadline engine", () => {
   });
 
   it("treats a deadline equal to asOfUtc as upcoming, not past", () => {
-    const atBoundary = [
-      { courseId: "c", assignmentId: "edge", dueAtUtc: asOfUtc },
-    ];
+    const atBoundary = [{ courseId: "c", assignmentId: "edge", dueAtUtc: asOfUtc }];
     expect(
-      runLocalDi({ assignments: atBoundary, query: { operation: "upcoming" }, asOfUtc, timezone })
-        .items.map((item) => item.assignmentId),
+      runLocalDi({
+        assignments: atBoundary,
+        query: { operation: "upcoming" },
+        asOfUtc,
+        timezone,
+      }).items.map((item) => item.assignmentId),
     ).toEqual(["edge"]);
     expect(
-      runLocalDi({ assignments: atBoundary, query: { operation: "past_deadlines" }, asOfUtc, timezone })
-        .items,
+      runLocalDi({
+        assignments: atBoundary,
+        query: { operation: "past_deadlines" },
+        asOfUtc,
+        timezone,
+      }).items,
     ).toEqual([]);
   });
 
@@ -115,7 +121,12 @@ describe("Local DI deadline engine", () => {
 
   it("does not mutate inputs and returns the same result for the same arguments", () => {
     const frozen = Object.freeze([...assignments]);
-    const request = { assignments: frozen, query: { operation: "priority" } as const, asOfUtc, timezone };
+    const request = {
+      assignments: frozen,
+      query: { operation: "priority" } as const,
+      asOfUtc,
+      timezone,
+    };
     expect(runLocalDi(request)).toEqual(runLocalDi(request));
     expect(frozen).toEqual(assignments);
   });
@@ -163,29 +174,37 @@ describe("Local DI deadline engine", () => {
   });
 
   it("rejects bad timestamps, invalid timezone and missing IDs rather than concealing errors", () => {
-    expect(() => runLocalDi({
-      assignments,
-      query: { operation: "upcoming" },
-      asOfUtc: "2026-02-30T12:00:00Z",
-      timezone,
-    })).toThrow("asOfUtc");
-    expect(() => runLocalDi({
-      assignments,
-      query: { operation: "upcoming" },
-      asOfUtc,
-      timezone: "Mars/Olympus",
-    })).toThrow();
-    expect(() => runLocalDi({
-      assignments: [{ courseId: "c", assignmentId: "a", dueAtUtc: "2027-02-30T10:00:00Z" }],
-      query: { operation: "upcoming" },
-      asOfUtc,
-      timezone,
-    })).toThrow("dueAtUtc");
-    expect(() => runLocalDi({
-      assignments: [{ courseId: "", assignmentId: "a", dueAtUtc: null }],
-      query: { operation: "upcoming" },
-      asOfUtc,
-      timezone,
-    })).toThrow("courseId");
+    expect(() =>
+      runLocalDi({
+        assignments,
+        query: { operation: "upcoming" },
+        asOfUtc: "2026-02-30T12:00:00Z",
+        timezone,
+      }),
+    ).toThrow("asOfUtc");
+    expect(() =>
+      runLocalDi({
+        assignments,
+        query: { operation: "upcoming" },
+        asOfUtc,
+        timezone: "Mars/Olympus",
+      }),
+    ).toThrow();
+    expect(() =>
+      runLocalDi({
+        assignments: [{ courseId: "c", assignmentId: "a", dueAtUtc: "2027-02-30T10:00:00Z" }],
+        query: { operation: "upcoming" },
+        asOfUtc,
+        timezone,
+      }),
+    ).toThrow("dueAtUtc");
+    expect(() =>
+      runLocalDi({
+        assignments: [{ courseId: "", assignmentId: "a", dueAtUtc: null }],
+        query: { operation: "upcoming" },
+        asOfUtc,
+        timezone,
+      }),
+    ).toThrow("courseId");
   });
 });
