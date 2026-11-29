@@ -1,0 +1,26 @@
+name: Nora QA deployment and governance E2E
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "15 6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-live-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.22.0"
+      - name: Verify live QA revision and GitHub governance
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          QA_URL: https://nora-web-qa.up.railway.app
+        run: node tests/qa-governance-e2e.mjs
