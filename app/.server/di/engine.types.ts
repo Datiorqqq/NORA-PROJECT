@@ -29,5 +29,4 @@ export type LocalDiInput<T extends DeadlineItem> = {
   timezone: string;
 };
 
-
 export type Dated<T extends DeadlineItem> = { item: T; dueAt: number | null };
