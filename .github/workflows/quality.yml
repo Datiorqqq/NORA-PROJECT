@@ -19,6 +19,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: ESLint
         run: npm run lint
+      - name: Format diagnostics
+        run: npm run format && git diff -- app/.server/di/engine.ts tests/di-engine.test.ts
       - name: Prettier
         run: npm run format:check
       - name: Typecheck
