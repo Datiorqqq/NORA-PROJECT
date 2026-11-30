@@ -1,4 +1,4 @@
-import "dotenv/config";
+//import "dotenv/config";
 
 function getEnv(name: string): string {
   const variable = process.env[name];
