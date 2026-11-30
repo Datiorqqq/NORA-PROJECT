@@ -1,5 +1,3 @@
-//import "dotenv/config";
-
 function getEnv(name: string): string {
   const variable = process.env[name];
 
@@ -35,6 +33,4 @@ export async function callMoodle<T>(
     throw new Error(data.message);
   }
   return data as T;
-
-  //зробити апку повністю
 }
