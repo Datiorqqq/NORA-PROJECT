@@ -67,7 +67,12 @@ describe("study-plan contract", () => {
 
   it("rejects invalid duration estimates", () => {
     const input = studyInput();
-    const estimates = [[60, 30, 45], [-1, 30, 45], [15, 30, Infinity], [15, 30, 25]];
+    const estimates = [
+      [60, 30, 45],
+      [-1, 30, 45],
+      [15, 30, Infinity],
+      [15, 30, 25],
+    ];
     for (const [minMinutes, typicalMinutes, maxMinutes] of estimates) {
       const duration = { minMinutes, typicalMinutes, maxMinutes, source: "user_estimate" as const };
       input.query.planning = [{ ...item("a"), duration }, item("b")];
@@ -90,7 +95,10 @@ describe("study-plan contract", () => {
     expect(() => validateStudyPlan(overlappingAvailability)).toThrow(RangeError);
 
     const overlappingLocks = studyInput();
-    const locks = [{ ...key("a"), ...interval }, { ...key("b"), ...interval }];
+    const locks = [
+      { ...key("a"), ...interval },
+      { ...key("b"), ...interval },
+    ];
     overlappingLocks.query.lockedBlocks = locks;
     expect(() => validateStudyPlan(overlappingLocks)).toThrow(RangeError);
   });
