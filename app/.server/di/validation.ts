@@ -1,4 +1,10 @@
-import type { AssignmentKey, DurationEstimate, Interval, PlanningItem, StudyPlanInput } from "./types";
+import type {
+  AssignmentKey,
+  DurationEstimate,
+  Interval,
+  PlanningItem,
+  StudyPlanInput,
+} from "./types";
 
 const UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 

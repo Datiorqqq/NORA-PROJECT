@@ -1,4 +1,9 @@
-import type { Assignment, AssignmentKey, PlanningItem, StudyPlanInput } from "../../app/.server/di/types";
+import type {
+  Assignment,
+  AssignmentKey,
+  PlanningItem,
+  StudyPlanInput,
+} from "../../app/.server/di/types";
 
 export const key = (assignmentId: string, courseId = "c1"): AssignmentKey => ({
   courseId,

@@ -10,9 +10,8 @@ describe("study-plan contract", () => {
       { status: "unknown" } as const,
       { status: "known", intervals: [] } as const,
     ]) {
-      expect(() =>
-        validateStudyPlan({ ...input, query: { ...input.query, availability } }),
-      ).not.toThrow();
+      const candidate = { ...input, query: { ...input.query, availability } };
+      expect(() => validateStudyPlan(candidate)).not.toThrow();
     }
   });
 
@@ -32,7 +31,12 @@ describe("study-plan contract", () => {
     const input = studyInput();
     const long = {
       ...item("a"),
-      duration: { minMinutes: 180, typicalMinutes: 240, maxMinutes: 300, source: "observed" as const },
+      duration: {
+        minMinutes: 180,
+        typicalMinutes: 240,
+        maxMinutes: 300,
+        source: "observed" as const,
+      },
     };
     expect(() =>
       validateStudyPlan({
@@ -67,9 +71,8 @@ describe("study-plan contract", () => {
       [item("a"), item("b", [key("a"), key("a")])],
       [item("missing"), item("b")],
     ]) {
-      expect(() =>
-        validateStudyPlan({ ...input, query: { ...input.query, planning } }),
-      ).toThrow(RangeError);
+      const candidate = { ...input, query: { ...input.query, planning } };
+      expect(() => validateStudyPlan(candidate)).toThrow(RangeError);
     }
   });
 
