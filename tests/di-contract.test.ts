@@ -18,13 +18,9 @@ describe("study-plan contract", () => {
   it("preserves unknown estimates and dependencies and missing deadlines", () => {
     const input = studyInput();
     const unknown = { ...item("a"), duration: null, dependencies: null };
-    expect(() =>
-      validateStudyPlan({
-        ...input,
-        assignments: [{ ...assignment("a"), dueAtUtc: null }, assignment("b")],
-        query: { ...input.query, planning: [unknown, item("b")] },
-      }),
-    ).not.toThrow();
+    input.assignments = [{ ...assignment("a"), dueAtUtc: null }, assignment("b")];
+    input.query.planning = [unknown, item("b")];
+    expect(() => validateStudyPlan(input)).not.toThrow();
   });
 
   it("allows overload, completed work and occupied time without inventing feasibility", () => {
@@ -38,16 +34,9 @@ describe("study-plan contract", () => {
         source: "observed" as const,
       },
     };
-    expect(() =>
-      validateStudyPlan({
-        ...input,
-        query: {
-          ...input.query,
-          planning: [long, { ...item("b"), requirement: "completed" }],
-          occupied: [interval],
-        },
-      }),
-    ).not.toThrow();
+    input.query.planning = [long, { ...item("b"), requirement: "completed" }];
+    input.query.occupied = [interval];
+    expect(() => validateStudyPlan(input)).not.toThrow();
   });
 
   it("rejects duplicate assignments and invalid UTC dates", () => {
@@ -78,48 +67,31 @@ describe("study-plan contract", () => {
 
   it("rejects invalid duration estimates", () => {
     const input = studyInput();
-    for (const [minMinutes, typicalMinutes, maxMinutes] of [
-      [60, 30, 45],
-      [-1, 30, 45],
-      [15, 30, Infinity],
-      [15, 30, 25],
-    ]) {
+    const estimates = [[60, 30, 45], [-1, 30, 45], [15, 30, Infinity], [15, 30, 25]];
+    for (const [minMinutes, typicalMinutes, maxMinutes] of estimates) {
       const duration = { minMinutes, typicalMinutes, maxMinutes, source: "user_estimate" as const };
-      expect(() =>
-        validateStudyPlan({
-          ...input,
-          query: { ...input.query, planning: [{ ...item("a"), duration }, item("b")] },
-        }),
-      ).toThrow(RangeError);
+      input.query.planning = [{ ...item("a"), duration }, item("b")];
+      expect(() => validateStudyPlan(input)).toThrow(RangeError);
     }
   });
 
   it("rejects invalid horizon, timezone and overlapping intervals", () => {
     const input = studyInput();
     expect(() => validateStudyPlan({ ...input, timezone: "not/a/zone" })).toThrow(RangeError);
-    expect(() =>
-      validateStudyPlan({
-        ...input,
-        query: { ...input.query, horizonEndUtc: input.asOfUtc },
-      }),
-    ).toThrow(RangeError);
-    expect(() =>
-      validateStudyPlan({
-        ...input,
-        query: {
-          ...input.query,
-          availability: { status: "known", intervals: [interval, interval] },
-        },
-      }),
-    ).toThrow(RangeError);
-    expect(() =>
-      validateStudyPlan({
-        ...input,
-        query: {
-          ...input.query,
-          lockedBlocks: [{ ...key("a"), ...interval }, { ...key("b"), ...interval }],
-        },
-      }),
-    ).toThrow(RangeError);
+    const invalidHorizon = studyInput();
+    invalidHorizon.query.horizonEndUtc = invalidHorizon.asOfUtc;
+    expect(() => validateStudyPlan(invalidHorizon)).toThrow(RangeError);
+
+    const overlappingAvailability = studyInput();
+    overlappingAvailability.query.availability = {
+      status: "known",
+      intervals: [interval, interval],
+    };
+    expect(() => validateStudyPlan(overlappingAvailability)).toThrow(RangeError);
+
+    const overlappingLocks = studyInput();
+    const locks = [{ ...key("a"), ...interval }, { ...key("b"), ...interval }];
+    overlappingLocks.query.lockedBlocks = locks;
+    expect(() => validateStudyPlan(overlappingLocks)).toThrow(RangeError);
   });
 });
