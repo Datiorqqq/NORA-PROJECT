@@ -154,7 +154,7 @@ function optimize(jobs: readonly Job[], windows: readonly Window[]): Job[] {
   }
 
   const order: Job[] = [];
-  for (let mask = best; mask !== 0; ) {
+  for (let mask = best; mask !== 0;) {
     const index = last[mask];
     order.push(jobs[index]);
     mask ^= 1 << index;
