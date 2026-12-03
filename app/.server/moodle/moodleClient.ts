@@ -1,3 +1,4 @@
+import { MoodleDataError, MoodleHttpError, MoodleTimeoutError, MoodleUnavailable } from "./errors";
 function getEnv(name: string): string {
   const variable = process.env[name];
 
@@ -26,11 +27,24 @@ export async function callMoodle<T>(
       }
     } else params.append(key, String(value));
   }
-  const response = await fetch(url, { method: "POST", body: params });
+  const signal = AbortSignal.timeout(5000);
+  let response: Response;
+  try {
+    response = await fetch(url, { method: "POST", body: params, signal });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      throw new MoodleTimeoutError(wsfunction, error);
+    }
+    throw new MoodleUnavailable(wsfunction, error);
+  }
+  if (!response.ok) {
+    throw new MoodleHttpError(wsfunction, response.status);
+  }
+
   const data = await response.json();
 
   if (data.exception) {
-    throw new Error(data.message);
+    throw new MoodleDataError(data.errorcode, data.message);
   }
   return data as T;
 }
