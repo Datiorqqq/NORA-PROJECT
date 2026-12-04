@@ -28,12 +28,12 @@ export class MoodleTimeoutError extends Error {
   }
 }
 
-export class MoodleUnavailable extends Error {
+export class MoodleUnavailableError extends Error {
   constructor(
     public wsfunction: string,
     cause: unknown,
   ) {
     super(`Moodle API unavailable in ${wsfunction}`, { cause });
-    this.name = "MoodleUnavailable";
+    this.name = "MoodleUnavailableError";
   }
 }

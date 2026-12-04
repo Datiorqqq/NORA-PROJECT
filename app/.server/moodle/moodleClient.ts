@@ -1,4 +1,10 @@
-import { MoodleDataError, MoodleHttpError, MoodleTimeoutError, MoodleUnavailable } from "./errors";
+import {
+  MoodleDataError,
+  MoodleTimeoutError,
+  MoodleHttpError,
+  MoodleUnavailableError,
+} from "./errors";
+import axios, { AxiosError } from "axios";
 function getEnv(name: string): string {
   const variable = process.env[name];
 
@@ -27,21 +33,36 @@ export async function callMoodle<T>(
       }
     } else params.append(key, String(value));
   }
-  const signal = AbortSignal.timeout(5000);
-  let response: Response;
+
+  let response;
   try {
-    response = await fetch(url, { method: "POST", body: params, signal });
+    response = await axios.post(url, params, { timeout: 5000 }); //(url, { method: "POST", body: params, signal });
   } catch (error) {
-    if (error instanceof DOMException && error.name === "TimeoutError") {
+    /* catch (error) {
+    if (error instanceof AxiosError && error.code === "ECONNABORTED") {
       throw new MoodleTimeoutError(wsfunction, error);
     }
-    throw new MoodleUnavailable(wsfunction, error);
-  }
-  if (!response.ok) {
-    throw new MoodleHttpError(wsfunction, response.status);
-  }
+    if (error instanceof AxiosError && error.response) {
+      throw new MoodleHttpError(wsfunction, error.response.status);
+    }
 
-  const data = await response.json();
+    throw new MoodleUnavailableError(wsfunction, error);
+  }
+  */
+    if (error instanceof AxiosError) {
+      switch (error.code) {
+        case "ECONNABORTED":
+        case "ETIMEDOUT":
+          throw new MoodleTimeoutError(wsfunction, error);
+        default:
+          if (error.response) {
+            throw new MoodleHttpError(wsfunction, error.response.status);
+          }
+      }
+    }
+    throw new MoodleUnavailableError(wsfunction, error);
+  }
+  const data = response.data;
 
   if (data.exception) {
     throw new MoodleDataError(data.errorcode, data.message);
