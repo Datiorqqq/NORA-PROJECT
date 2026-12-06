@@ -39,7 +39,7 @@ export const taskFour: DiAssignment = {
   sourceUrl: null,
   submissionState: "not_submitted",
 };
-//one more future dl later then taskOne
+//one more future dl later than taskOne
 export const taskFive: DiAssignment = {
   courseId: "23",
   assignmentId: "5",

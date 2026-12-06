@@ -14,10 +14,6 @@ import {
 const allTasks: DiAssignment[] = [taskOne, taskTwo, taskThree, taskFour, taskFive];
 
 describe("DI fixtures", () => {
-  it("taskOne deadline ends with Z", () => {
-    expect(taskOne.dueAtUtc?.endsWith("Z")).toBe(true);
-  });
-
   it("all fixture deadlines are UTC and parse as valid dates", () => {
     for (const task of allTasks) {
       if (task.dueAtUtc === null) {

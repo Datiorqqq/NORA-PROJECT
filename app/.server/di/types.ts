@@ -19,7 +19,7 @@ export type SubmissionState = "unknown" | "submitted" | "not_submitted";
 
 /**
  * Supported DI queries.
- * limit is an optional positive number: max items to return.
+ * limit is an optional positive integer (>= 1): max items to return.
  * There is no studentId / moodleUserId: the user comes from the server session.
  */
 export type DiQuery =
