@@ -1,3 +1,9 @@
+import { AxiosError } from "axios";
+export function safeReason(cause: unknown): string | undefined {
+  if (cause instanceof AxiosError) {
+    return cause.code;
+  } else return undefined;
+}
 export class MoodleHttpError extends Error {
   constructor(
     public wsfunction: string,
@@ -19,21 +25,25 @@ export class MoodleDataError extends Error {
 }
 
 export class MoodleTimeoutError extends Error {
+  reason?: string;
   constructor(
     public wsfunction: string,
     cause: unknown,
   ) {
-    super(`Moodle timeout error ${wsfunction}`, { cause });
+    super(`Moodle timeout error ${wsfunction}`);
     this.name = "MoodleTimeoutError";
+    this.reason = safeReason(cause);
   }
 }
 
 export class MoodleUnavailableError extends Error {
+  reason?: string;
   constructor(
     public wsfunction: string,
     cause: unknown,
   ) {
-    super(`Moodle API unavailable in ${wsfunction}`, { cause });
+    super(`Moodle API unavailable in ${wsfunction}`);
     this.name = "MoodleUnavailableError";
+    this.reason = safeReason(cause);
   }
 }
