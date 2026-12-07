@@ -44,4 +44,3 @@ describe("mapAssignment", () => {
     expect(result.sourceUrl).toBeNull();
   });
 });
-

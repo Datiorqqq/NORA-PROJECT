@@ -36,9 +36,8 @@ export async function callMoodle<T>(
 
   let response;
   try {
-    response = await axios.post(url, params, { timeout: 5000 }); 
+    response = await axios.post(url, params, { timeout: 5000 });
   } catch (error) {
-    
     if (error instanceof AxiosError) {
       switch (error.code) {
         case "ECONNABORTED":
