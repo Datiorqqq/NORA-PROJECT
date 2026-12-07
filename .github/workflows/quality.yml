@@ -27,3 +27,5 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Session security HTTP regression
+        run: node --test tests/session-security-http.mjs
