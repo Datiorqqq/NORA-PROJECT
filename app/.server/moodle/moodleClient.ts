@@ -36,19 +36,9 @@ export async function callMoodle<T>(
 
   let response;
   try {
-    response = await axios.post(url, params, { timeout: 5000 }); //(url, { method: "POST", body: params, signal });
+    response = await axios.post(url, params, { timeout: 5000 }); 
   } catch (error) {
-    /* catch (error) {
-    if (error instanceof AxiosError && error.code === "ECONNABORTED") {
-      throw new MoodleTimeoutError(wsfunction, error);
-    }
-    if (error instanceof AxiosError && error.response) {
-      throw new MoodleHttpError(wsfunction, error.response.status);
-    }
-
-    throw new MoodleUnavailableError(wsfunction, error);
-  }
-  */
+    
     if (error instanceof AxiosError) {
       switch (error.code) {
         case "ECONNABORTED":

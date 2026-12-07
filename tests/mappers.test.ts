@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dueDateToUTC } from "../app/.server/moodle/mappers";
-
+import { mapAssignment, dueDateToUTC } from "../app/.server/moodle/mappers";
+import type { MoodleAssignment } from "../app/.server/moodle/types";
 describe("dueDateToUtc", () => {
   it("returns null when duedate is 0", () => {
     expect(dueDateToUTC(0)).toBeNull();
@@ -15,3 +15,33 @@ describe("dueDateToUtc", () => {
     expect(dueDateToUTC(1764583200)).toBe("2025-12-01T10:00:00.000Z");
   });
 });
+
+describe("mapAssignment", () => {
+  const raw: MoodleAssignment = {
+    id: 1,
+    cmid: 1,
+    course: 11,
+    name: "dujevajliviypredmet",
+    duedate: 1764583200,
+    allowsubmissionsfromdate: 1,
+    grade: 67,
+  };
+  it("maps duedate = 0 to null", () => {
+    const result = mapAssignment({ ...raw, duedate: 0 });
+    expect(result.dueAtUtc).toBeNull();
+  });
+  it("maps values are valid", () => {
+    const result = mapAssignment(raw);
+    expect(result.courseId).toBe("11");
+    expect(result.assignmentId).toBe("1");
+    expect(result.title).toBe("dujevajliviypredmet");
+    expect(result.dueAtUtc).toBe("2025-12-01T10:00:00.000Z");
+  });
+  it("does not derive submission state from the deadline", () => {
+    const result = mapAssignment(raw);
+
+    expect(result.submissionState).toBe("unknown");
+    expect(result.sourceUrl).toBeNull();
+  });
+});
+
