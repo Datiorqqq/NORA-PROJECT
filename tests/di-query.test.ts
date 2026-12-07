@@ -30,8 +30,10 @@ function fixture() {
   const b = vi.fn(async () => [mapped(2)]);
   const authorize = vi.fn(async (req: Request): Promise<DiAuthorization> => {
     const cookie = req.headers.get("Cookie");
-    if (cookie === "A") return { status: "authorized", moodleOrigin: origin, loadOwnAssignments: a };
-    if (cookie === "B") return { status: "authorized", moodleOrigin: origin, loadOwnAssignments: b };
+    if (cookie === "A")
+      return { status: "authorized", moodleOrigin: origin, loadOwnAssignments: a };
+    if (cookie === "B")
+      return { status: "authorized", moodleOrigin: origin, loadOwnAssignments: b };
     return { status: cookie === "denied" ? "forbidden" : "unauthenticated" };
   });
   return { a, b, authorize, action: createDiAction({ authorize, now }) };
@@ -137,9 +139,7 @@ describe("DI server action (fixture authorization; not live Moodle SSO)", () => 
       kind: "study_plan",
       timezone: "Europe/Warsaw",
       horizonEndUtc: "2026-12-07T11:00:00Z",
-      availability: [
-        { startUtc: "2026-12-07T10:00:00Z", endUtc: "2026-12-07T11:00:00Z" },
-      ],
+      availability: [{ startUtc: "2026-12-07T10:00:00Z", endUtc: "2026-12-07T11:00:00Z" }],
       tasks: [
         {
           courseId: "1",

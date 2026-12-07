@@ -108,7 +108,8 @@ function parseStudy(value: Record<string, unknown>): StudyQuery {
   keys(value, ["kind", "timezone", "horizonEndUtc", "availability", "tasks"]);
   const tasks = list(value.tasks).map(parseTask);
   if (new Set(tasks.map(assignmentKey)).size !== tasks.length) return invalid();
-  const availability = value.availability === null ? null : list(value.availability).map(parseInterval);
+  const availability =
+    value.availability === null ? null : list(value.availability).map(parseInterval);
   return {
     kind: "study_plan",
     timezone: timezone(value.timezone),
@@ -148,7 +149,9 @@ export function parseDiRequest(input: unknown): DiRequest {
 }
 
 export async function readDiRequest(request: Request): Promise<DiRequest> {
-  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+  if (
+    request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json"
+  ) {
     throw new DiInputError(415);
   }
   const length = request.headers.get("content-length");
