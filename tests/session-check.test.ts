@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCookieSessionStorage } from "react-router";
-import { action } from "../app/routes/session-check";
+import { action, loader } from "../app/routes/session-check";
 
 const originalSecret = process.env.SESSION_SECRET;
 const secret = "s".repeat(32);
@@ -34,6 +34,7 @@ describe("POST /api/session-check", () => {
   it("rejects invalid session cookies", async () => {
     const response = await checkSession("__nora_session=invalid");
     expect(response.status).toBe(401);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await response.json()).toEqual({ error: "Unauthorized" });
   });
 
@@ -41,6 +42,7 @@ describe("POST /api/session-check", () => {
     delete process.env.SESSION_SECRET;
     const response = await checkSession();
     expect(response.status).toBe(503);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await response.json()).toEqual({ error: "Session configuration unavailable" });
   });
 
@@ -65,6 +67,15 @@ describe("POST /api/session-check", () => {
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await response.json()).toEqual({ error: "Unauthorized" });
   });
+
+  it("rejects the loader without caching", async () => {
+    const response = loader();
+    expect(response.status).toBe(405);
+    expect(response.headers.get("Allow")).toBe("POST");
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await response.json()).toEqual({ error: "Method not allowed" });
+  });
+
   it.each(["PUT", "PATCH", "DELETE"])("rejects %s without caching", async (method) => {
     const response = await checkSession(undefined, method);
     expect(response.status).toBe(405);
