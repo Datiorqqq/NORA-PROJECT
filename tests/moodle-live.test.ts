@@ -10,7 +10,7 @@ import {
   MoodleUnavailableError,
 } from "../app/.server/moodle/errors";
 
-const origin = "https://e-learning.lnu.edu.ua";
+const origin = "https://e-test.lnu.edu.ua";
 const endpoint = origin + "/webservice/rest/server.php";
 const functions = [
   "core_webservice_get_site_info",
