@@ -41,8 +41,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     return data({ courses, error: null }, { headers: testPrivateHeaders });
   } catch (error) {
     const code = status(error);
-    return data(
-      { courses: null as TestCourse[] | null, error: message(code) },
+    return data<{ courses: TestCourse[] | null; error: string | null }>(
+      { courses: null, error: message(code) },
       { status: code, headers: testPrivateHeaders },
     );
   }

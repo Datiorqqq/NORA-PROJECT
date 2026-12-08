@@ -20,7 +20,14 @@ jobs:
       - name: ESLint
         run: npm run lint
       - name: Prettier
-        run: npm run format:check
+        run: |
+          if ! npm run format:check; then
+            for file in app/.server/test-moodle-access.ts app/routes/test-courses.tsx app/routes/home.tsx tests/test-moodle-access.test.ts tests/home.test.tsx tests/session-security-http.mjs; do
+              node_modules/.bin/prettier "$file" > /tmp/nora-formatted
+              diff -u "$file" /tmp/nora-formatted || true
+            done
+            exit 1
+          fi
       - name: Typecheck
         run: npm run typecheck
       - name: Unit tests
@@ -34,4 +41,4 @@ jobs:
         env:
           NORA_MOODLE_LIVE: "1"
           MOODLE_TOKEN: ${{ secrets.MOODLE_TOKEN }}
-        run: node_modules/.bin/vitest run tests/test-moodle-access.test.ts
+        run: node --test tests/session-security-http.mjs

@@ -110,3 +110,57 @@ test("unsupported HTTP methods have no-cache protection", async () => {
 test("public HTML does not disclose test credentials", async () => {
   await check("/", {}, 200);
 });
+
+// The live test uses the CI secret only in the HTTPS-equivalent server-side POST flow.
+// The built app receives the token from the request, never from a shared runtime credential.
+test(
+  "real test Moodle token authorizes courses only within the isolated test session",
+  { skip: process.env.NORA_MOODLE_LIVE !== "1" },
+  async () => {
+    const liveToken = process.env.MOODLE_TOKEN;
+    assert.ok(liveToken, "Missing Moodle CI secret");
+    const path = "/test/courses";
+    const origin = "https://nora.qdip.ai";
+    const post = (body, cookie) =>
+      fetch(baseUrl + path, {
+        method: "POST",
+        headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}) },
+        body: new URLSearchParams(body),
+        redirect: "manual",
+        signal: AbortSignal.timeout(20000),
+      });
+    const checkPrivate = async (response, expectedStatus) => {
+      assert.equal(response.status, expectedStatus);
+      assert.ok(response.headers.get("Cache-Control")?.includes("no-store"));
+      assert.ok(!JSON.stringify([...response.headers]).includes(liveToken));
+      const body = await response.text();
+      assert.ok(!body.includes(liveToken), "Moodle credential leaked");
+      return body;
+    };
+
+    await checkPrivate(await fetch(baseUrl + path), 401);
+    const login = await post({ intent: "login", token: liveToken });
+    await checkPrivate(login, 303);
+    assert.equal(login.headers.get("Location"), path);
+    const setCookie = login.headers.get("Set-Cookie");
+    assert.ok(setCookie?.startsWith("__nora_test_session="));
+    assert.ok(setCookie.includes("HttpOnly"));
+    assert.ok(setCookie.includes("Secure"));
+    const cookie = setCookie.split(";")[0];
+    const page = await checkPrivate(
+      await fetch(baseUrl + path, { headers: { Cookie: cookie }, signal: AbortSignal.timeout(20000) }),
+      200,
+    );
+    assert.ok(page.includes("Мої курси"));
+    const count = page.match(/Курсів:\s*(?:<!--.*?-->)?([1-9][0-9]*)/);
+    assert.ok(count, "Real test account returned no courses");
+    console.info("Live HTTP test: own courses returned:", Number(count[1]));
+    await checkPrivate(
+      await fetch(baseUrl + "/api/session-check", { method: "POST", headers: { Cookie: cookie } }),
+      401,
+    );
+    await checkPrivate(await post({ intent: "logout" }, cookie), 303);
+    await checkPrivate(await fetch(baseUrl + path, { headers: { Cookie: cookie } }), 401);
+    assert.ok(!output.includes(liveToken), "Moodle credential leaked into server log");
+  },
+);

@@ -125,21 +125,3 @@ describe("isolated test Moodle session", () => {
   });
 });
 
-it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
-  "authenticates the issued test token and reads real own courses",
-  async () => {
-    const token = process.env.MOODLE_TOKEN;
-    if (!token) throw new Error("Missing Moodle CI secret");
-    const access = createTestMoodleAccess({ secret, secure: true });
-    const signedIn = await access.post(request({ intent: "login", token }));
-    const courses = await access.load(get(signedIn.cookie));
-    expect(signedIn.location).toBe("/test/courses");
-    expect(courses.length > 0).toBe(true);
-    expect(JSON.stringify(courses).includes(token)).toBe(false);
-    expect(signedIn.cookie.includes(token)).toBe(false);
-    console.info("Live test Moodle course count:", courses.length);
-    await access.post(request({ intent: "logout" }, signedIn.cookie));
-    await expect(access.load(get(signedIn.cookie))).rejects.toMatchObject({ status: 401 });
-  },
-  25000,
-);
