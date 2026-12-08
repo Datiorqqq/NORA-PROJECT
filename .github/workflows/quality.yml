@@ -20,14 +20,7 @@ jobs:
       - name: ESLint
         run: npm run lint
       - name: Prettier
-        run: |
-          if ! npm run format:check; then
-            for file in app/.server/auth/student-auth.ts app/.server/session.ts tests/student-auth.test.ts; do
-              node_modules/.bin/prettier "$file" > /tmp/nora-formatted.ts
-              diff -u "$file" /tmp/nora-formatted.ts || true
-            done
-            exit 1
-          fi
+        run: npm run format:check
       - name: Typecheck
         run: npm run typecheck
       - name: Unit tests

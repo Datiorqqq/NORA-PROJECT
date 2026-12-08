@@ -16,8 +16,7 @@ export type LoginFlow = {
 };
 
 type Verification =
-  | { status: "valid"; studentId: string }
-  | { status: "unauthorized" | "forbidden" | "unavailable" };
+  { status: "valid"; studentId: string } | { status: "unauthorized" | "forbidden" | "unavailable" };
 
 // Implement only after #6 confirms the protocol and its personal Moodle credential.
 export interface MoodleAuthProvider {
@@ -86,15 +85,14 @@ export function createStudentAuth({
 }) {
   if (
     origin &&
-    (new URL(origin).origin !== origin ||
-      (secure && new URL(origin).protocol !== "https:"))
+    (new URL(origin).origin !== origin || (secure && new URL(origin).protocol !== "https:"))
   ) {
     throw new StudentAuthError(503);
   }
 
   // Bounded single-runtime server storage; restarts invalidate sessions.
   const sessions = new Map<string, StudentCredential>();
-  const pending = new Map<string, LoginFlow & Expiring>();
+  const pending = new Map<string, LoginFlow & Expiring & { used: boolean }>();
   const options = {
     httpOnly: true,
     secure,
@@ -150,6 +148,7 @@ export function createStudentAuth({
       codeChallenge: createHash("sha256").update(codeVerifier).digest("base64url"),
       redirectUri: origin + "/auth/callback",
       expiresAt: now() + LOGIN_MS,
+      used: false,
     };
     // Reserve before awaiting to enforce the capacity limit under concurrent requests.
     pending.set(id, flow);
@@ -182,26 +181,38 @@ export function createStudentAuth({
     const id = await cookieId(loginCookie, request);
     const flow = active(pending, id, now());
     const query = new URL(request.url).searchParams;
-    if (!id || !flow || query.getAll("state").length !== 1 || query.get("state") !== flow.state) {
+    if (
+      !id ||
+      !flow ||
+      flow.used ||
+      query.getAll("state").length !== 1 ||
+      query.get("state") !== flow.state
+    ) {
       throw new StudentAuthError(400);
     }
-    // Consume state before the exchange, including failed exchanges.
-    pending.delete(id);
-    const credential = await provider.complete(query, flow);
-    await verify(credential);
-    if (flow.expiresAt <= now()) throw new StudentAuthError(401);
-    const previous = await cookieId(sessionCookie, request);
-    if (previous) sessions.delete(previous);
-    prune(sessions, now());
-    const sessionId = random();
-    sessions.set(sessionId, {
-      ...credential,
-      expiresAt: Math.min(credential.expiresAt, now() + SESSION_MS),
-    });
-    const headers = new Headers({ ...privateHeaders, Location: "/" });
-    headers.append("Set-Cookie", await sessionCookie.serialize(sessionId));
-    headers.append("Set-Cookie", await loginCookie.serialize("", { maxAge: 0 }));
-    return new Response(null, { status: 303, headers });
+    // Consume state once, but retain the transaction so logout can cancel an in-flight exchange.
+    flow.used = true;
+    try {
+      const credential = await provider.complete(query, flow);
+      await verify(credential);
+      const previous = await cookieId(sessionCookie, request);
+      const sessionId = random();
+      const headers = new Headers({ ...privateHeaders, Location: "/" });
+      headers.append("Set-Cookie", await sessionCookie.serialize(sessionId));
+      headers.append("Set-Cookie", await loginCookie.serialize("", { maxAge: 0 }));
+      if (active(pending, id, now()) !== flow || credential.expiresAt <= now()) {
+        throw new StudentAuthError(401);
+      }
+      if (previous) sessions.delete(previous);
+      prune(sessions, now());
+      sessions.set(sessionId, {
+        ...credential,
+        expiresAt: Math.min(credential.expiresAt, now() + SESSION_MS),
+      });
+      return new Response(null, { status: 303, headers });
+    } finally {
+      pending.delete(id);
+    }
   }
 
   async function requireStudentSession(request: Request): Promise<StudentCredential> {

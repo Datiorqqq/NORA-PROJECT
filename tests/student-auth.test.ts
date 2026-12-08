@@ -28,7 +28,8 @@ function fixture() {
       return { studentId, moodleToken: "private-token-" + studentId, expiresAt: time + 60_000 };
     }),
     verify: vi.fn(async (credential) =>
-      valid.has(credential.studentId) && credential.moodleToken === "private-token-" + credential.studentId
+      valid.has(credential.studentId) &&
+      credential.moodleToken === "private-token-" + credential.studentId
         ? { status: "valid" as const, studentId: credential.studentId }
         : { status: "unauthorized" as const },
     ),
@@ -93,7 +94,9 @@ describe("student session boundary (fixture provider, not university SSO)", () =
     await expect(f.finish(a)).rejects.toMatchObject({ status: 400 });
     const b = await f.finish(await f.begin());
     f.advance(60_000);
-    await expect(f.auth.requireStudentSession(request("/", "GET", cookies(b)[0]))).rejects.toMatchObject({
+    await expect(
+      f.auth.requireStudentSession(request("/", "GET", cookies(b)[0])),
+    ).rejects.toMatchObject({
       status: 401,
     });
   });
@@ -103,11 +106,15 @@ describe("student session boundary (fixture provider, not university SSO)", () =
     const a = await f.finish(await f.begin());
     const b = await f.finish(await f.begin(), "B");
     f.valid.delete("A");
-    await expect(f.auth.requireStudentSession(request("/", "GET", cookies(a)[0]))).rejects.toMatchObject({
+    await expect(
+      f.auth.requireStudentSession(request("/", "GET", cookies(a)[0])),
+    ).rejects.toMatchObject({
       status: 401,
     });
     vi.mocked(f.provider.verify).mockResolvedValueOnce({ status: "forbidden" });
-    await expect(f.auth.requireStudentSession(request("/", "GET", cookies(b)[0]))).rejects.toMatchObject({
+    await expect(
+      f.auth.requireStudentSession(request("/", "GET", cookies(b)[0])),
+    ).rejects.toMatchObject({
       status: 403,
     });
     vi.mocked(f.provider.verify).mockResolvedValueOnce({ status: "valid", studentId: "B" });
@@ -121,7 +128,9 @@ describe("student session boundary (fixture provider, not university SSO)", () =
     });
     const a = await f.finish(await f.begin());
     const cookie = cookies(a)[0];
-    await expect(f.auth.logout(request("/auth/logout", "POST", cookie, issuer))).rejects.toMatchObject({
+    await expect(
+      f.auth.logout(request("/auth/logout", "POST", cookie, issuer)),
+    ).rejects.toMatchObject({
       status: 403,
     });
     const response = await f.auth.logout(request("/auth/logout", "POST", cookie));
@@ -137,10 +146,14 @@ describe("student session boundary (fixture provider, not university SSO)", () =
     const f = fixture();
     const a = await f.finish(await f.begin());
     vi.mocked(f.provider.verify).mockResolvedValueOnce({ status: "unavailable" });
-    await expect(f.auth.requireStudentSession(request("/", "GET", cookies(a)[0]))).rejects.toMatchObject({
+    await expect(
+      f.auth.requireStudentSession(request("/", "GET", cookies(a)[0])),
+    ).rejects.toMatchObject({
       status: 503,
     });
-    await expect(f.auth.requireStudentSession(request("/", "GET", "__nora_session=bad"))).rejects.toMatchObject({
+    await expect(
+      f.auth.requireStudentSession(request("/", "GET", "__nora_session=bad")),
+    ).rejects.toMatchObject({
       status: 401,
     });
     const disabled = createStudentAuth({ provider: null, origin, secret, secure: true });
@@ -150,6 +163,30 @@ describe("student session boundary (fixture provider, not university SSO)", () =
     await expect(disabled.callback(request("/auth/callback", "GET"))).rejects.toMatchObject({
       status: 503,
     });
+  });
+
+  it("cancels a callback exchange when its browser logs out concurrently", async () => {
+    const f = fixture();
+    const flow = await f.begin();
+    let release = () => {};
+    let notifyStarted = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      notifyStarted = resolve;
+    });
+    vi.mocked(f.provider.complete).mockImplementationOnce(async () => {
+      notifyStarted();
+      await gate;
+      return { studentId: "A", moodleToken: "private-token-A", expiresAt: startTime + 60_000 };
+    });
+    const callback = f.finish(flow);
+    const rejected = expect(callback).rejects.toMatchObject({ status: 401 });
+    await started;
+    await f.auth.logout(request("/auth/logout", "POST", flow.cookie));
+    release();
+    await rejected;
   });
 
   it("real route handlers remain disabled without an approved provider", async () => {
