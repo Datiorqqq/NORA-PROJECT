@@ -26,9 +26,14 @@ export interface MoodleAssignmentCourse {
 
 export interface MoodleAssignmentResponse {
   courses: MoodleAssignmentCourse[];
+  warnings?: MoodleWarning[];
 }
 
 export interface MoodleSiteInfo {
   fullname: string;
   userid: number;
+}
+export interface MoodleWarning {
+  warningcode: string;
+  message: string;
 }
