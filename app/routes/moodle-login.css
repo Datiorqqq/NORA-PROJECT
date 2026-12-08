@@ -489,3 +489,69 @@ body:has(.nora-login) {
   background: #433589;
   border-color: transparent;
 }
+
+.nora-login .test-token-label {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nora-login .test-token-label input {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--canvas);
+  font: inherit;
+  font-size: 16px;
+}
+
+.nora-login .test-token-label input:focus-visible {
+  outline: 3px solid #818cf8;
+  outline-offset: 2px;
+}
+
+.nora-login.test-courses-page {
+  padding: 24px;
+  background: var(--canvas);
+}
+
+.test-courses-panel {
+  width: min(100%, 900px);
+  margin: 0 auto;
+  padding: clamp(16px, 4vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.test-courses-label {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.test-courses-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.test-courses-list li {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--canvas);
+}
+
+.nora-login .test-courses-exit {
+  min-height: 44px;
+  padding: 10px 16px;
+}

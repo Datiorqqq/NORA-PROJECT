@@ -1,8 +1,6 @@
 import { useState } from "react";
 import "./moodle-login.css";
 
-const MOODLE_TEST_LOGIN_URL = "https://e-test.lnu.edu.ua/login/index.php";
-
 function NoraLogo() {
   return (
     <span className="brand-logo nora-mark" aria-hidden="true">
@@ -127,19 +125,31 @@ export default function Home() {
             </div>
             <form
               className="moodle-test-login-option"
-              action={MOODLE_TEST_LOGIN_URL}
-              method="get"
-              target="_blank"
-              rel="noopener noreferrer"
+              action="/test/courses"
+              method="post"
             >
+              <input type="hidden" name="intent" value="login" />
+              <label className="test-token-label">
+                {tr("Test Moodle token", "Тестовий токен Moodle")}
+                <input
+                  name="token"
+                  type="password"
+                  required
+                  minLength={16}
+                  maxLength={256}
+                  autoComplete="off"
+                  spellCheck={false}
+                  autoCapitalize="none"
+                />
+              </label>
               <button type="submit" className="btn moodle-test-login-button">
                 {tr("Test sign-in", "Тестова авторизація")}
               </button>
             </form>
             <p className="auth-placeholder-note" role="note">
               {tr(
-                "Test sign-in opens the university test Moodle. It does not create a Nora session. Regular sign-in will be enabled after SSO integration.",
-                "Тестова авторизація відкриває тестовий Moodle університету. Сесію Nora цей крок не створює. Основний вхід стане доступним після інтеграції SSO.",
+                "Enter your issued test token to view your courses in Nora. Test access is read-only. Regular sign-in is unavailable until SSO integration.",
+                "Введіть виданий тестовий токен, щоб переглянути курси в Nora. Тестовий доступ лише для читання. Основний вхід недоступний до інтеграції SSO.",
               )}
             </p>
             <p className="auth-support">
