@@ -1,7 +1,7 @@
 import { useState } from "react";
 import "./moodle-login.css";
 
-const MOODLE_LOGIN_URL = "https://e-learning.lnu.edu.ua/login/index.php";
+const MOODLE_TEST_LOGIN_URL = "https://e-test.lnu.edu.ua/login/index.php";
 
 function NoraLogo() {
   return (
@@ -85,18 +85,12 @@ export default function Home() {
             </h1>
             <p className="auth-form-subtitle">
               {tr(
-                "Use your university account to sign in to Moodle.",
-                "Скористайтеся обліковим записом університету для входу в Moodle.",
+                "Moodle integration is running in test mode.",
+                "Інтеграція з Moodle працює в тестовому режимі.",
               )}
             </p>
-            <form
-              className="moodle-login-option"
-              action={MOODLE_LOGIN_URL}
-              method="get"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <button type="submit" className="btn moodle-option-button">
+            <div className="moodle-login-option">
+              <button type="button" className="btn moodle-option-button" disabled>
                 <span className="moodle-option-icon" aria-hidden="true">
                   <svg
                     width="19"
@@ -114,7 +108,7 @@ export default function Home() {
                 </span>
                 <span className="moodle-option-copy">
                   <strong>{tr("Continue with Moodle", "Продовжити через Moodle")}</strong>
-                  <small>Microsoft 365</small>
+                  <small>{tr("Microsoft 365 — unavailable", "Microsoft 365 — недоступно")}</small>
                 </span>
                 <svg
                   width="19"
@@ -130,15 +124,22 @@ export default function Home() {
                   <path d="M5 12h14M14 7l5 5-5 5" />
                 </svg>
               </button>
+            </div>
+            <form
+              className="moodle-test-login-option"
+              action={MOODLE_TEST_LOGIN_URL}
+              method="get"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <button type="submit" className="btn moodle-test-login-button">
+                {tr("Test sign-in", "Тестова авторизація")}
+              </button>
             </form>
-            <p className="auth-placeholder-note">
-              {tr("On the Moodle sign-in page, choose", "На сторінці входу Moodle виберіть")}{" "}
-              <strong>OpenID Connect</strong>.
-            </p>
             <p className="auth-placeholder-note" role="note">
               {tr(
-                "This opens the official Moodle sign-in. It does not create a Nora session yet.",
-                "Сесію Nora цей крок ще не створює: персональна інтеграція з Moodle готується.",
+                "Test sign-in opens the university test Moodle. It does not create a Nora session. Regular sign-in will be enabled after SSO integration.",
+                "Тестова авторизація відкриває тестовий Moodle університету. Сесію Nora цей крок не створює. Основний вхід стане доступним після інтеграції SSO.",
               )}
             </p>
             <p className="auth-support">
