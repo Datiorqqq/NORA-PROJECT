@@ -17,15 +17,17 @@ function status(error: unknown) {
 function message(code: number) {
   switch (code) {
     case 401:
-      return "Тестова сесія відсутня, завершилася або токен недійсний.";
+      return "Тестова сесія відсутня, завершилася або доступ Moodle недійсний.";
     case 400:
     case 413:
     case 415:
-      return "Некоректний формат тестового токена.";
+      return "Некоректний тестовий запит.";
     case 403:
       return "Запит відхилено.";
     case 429:
       return "Забагато запитів. Спробуйте пізніше.";
+    case 503:
+      return "Захищений тестовий доступ ще не налаштовано.";
     default:
       return "Тестовий Moodle тимчасово недоступний.";
   }

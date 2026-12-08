@@ -490,32 +490,6 @@ body:has(.nora-login) {
   border-color: transparent;
 }
 
-.nora-login .test-token-label {
-  display: grid;
-  gap: 8px;
-  margin-bottom: 12px;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.nora-login .test-token-label input {
-  width: 100%;
-  min-height: 48px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  color: var(--ink);
-  background: var(--canvas);
-  font: inherit;
-  font-size: 16px;
-}
-
-.nora-login .test-token-label input:focus-visible {
-  outline: 3px solid #818cf8;
-  outline-offset: 2px;
-}
-
 .nora-login.test-courses-page {
   padding: 24px;
   background: var(--canvas);

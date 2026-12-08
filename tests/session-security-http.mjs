@@ -23,7 +23,8 @@ before(async () => {
       HOST: "127.0.0.1",
       PORT: "41237",
       SESSION_SECRET: secret,
-      MOODLE_TOKEN: token,
+      MOODLE_TOKEN: process.env.NORA_MOODLE_LIVE === "1" ? process.env.MOODLE_TOKEN : token,
+      NORA_QA_PRIVATE_ACCESS: process.env.NORA_MOODLE_LIVE === "1" ? "1" : "0",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -111,8 +112,7 @@ test("public HTML does not disclose test credentials", async () => {
   await check("/", {}, 200);
 });
 
-// The live test uses the CI secret only in the HTTPS-equivalent server-side POST flow.
-// The built app receives the token from the request, never from a shared runtime credential.
+// CI passes the GitHub secret only to the loopback server environment. The browser POST contains no token.
 test(
   "real test Moodle token authorizes courses only within the isolated test session",
   { skip: process.env.NORA_MOODLE_LIVE !== "1" },
@@ -139,7 +139,7 @@ test(
     };
 
     await checkPrivate(await fetch(baseUrl + path), 401);
-    const login = await post({ intent: "login", token: liveToken });
+    const login = await post({ intent: "login" });
     await checkPrivate(login, 303);
     assert.equal(login.headers.get("Location"), path);
     const setCookie = login.headers.get("Set-Cookie");
@@ -167,3 +167,17 @@ test(
     assert.ok(!output.includes(liveToken), "Moodle credential leaked into server log");
   },
 );
+
+test("public QA deployment fails closed even when a test token is present", {
+  skip: process.env.NORA_MOODLE_LIVE === "1",
+}, async () => {
+  const response = await fetch(baseUrl + "/test/courses", {
+    method: "POST",
+    headers: { Origin: "https://nora.qdip.ai" },
+    body: new URLSearchParams({ intent: "login" }),
+    redirect: "manual",
+  });
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("Set-Cookie"), null);
+  assert.ok(!(await response.text()).includes(token));
+});

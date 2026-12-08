@@ -1,4 +1,6 @@
 import { useState } from "react";
+import type { Route } from "./+types/home";
+import { isTestMoodleConfigured } from "../.server/test-moodle-access";
 import "./moodle-login.css";
 
 function NoraLogo() {
@@ -23,10 +25,10 @@ export function meta() {
 }
 
 export function loader() {
-  return { service: "Nora", status: "foundation" };
+  return { service: "Nora", status: "foundation", testAccessEnabled: isTestMoodleConfigured() };
 }
 
-export default function Home() {
+export default function Home({ loaderData }: Route.ComponentProps) {
   const [language, setLanguage] = useState<"uk" | "en">("uk");
   const [darkMode, setDarkMode] = useState(false);
   const tr = (en: string, uk: string) => (language === "uk" ? uk : en);
@@ -125,29 +127,25 @@ export default function Home() {
             </div>
             <form className="moodle-test-login-option" action="/test/courses" method="post">
               <input type="hidden" name="intent" value="login" />
-              <label className="test-token-label">
-                {tr("Test Moodle token", "Тестовий токен Moodle")}
-                <input
-                  name="token"
-                  type="password"
-                  required
-                  minLength={16}
-                  maxLength={256}
-                  autoComplete="off"
-                  spellCheck={false}
-                  autoCapitalize="none"
-                />
-              </label>
-              <button type="submit" className="btn moodle-test-login-button">
+              <button
+                type="submit"
+                className="btn moodle-test-login-button"
+                disabled={!loaderData.testAccessEnabled}
+              >
                 {tr("Test sign-in", "Тестова авторизація")}
               </button>
             </form>
             <p className="auth-placeholder-note" role="note">
               {tr(
-                "Enter your issued test token to view your courses in Nora. Test access is read-only. Regular sign-in is unavailable until SSO integration.",
-                "Введіть виданий тестовий токен, щоб переглянути курси в Nora. Тестовий доступ лише для читання. Основний вхід недоступний до інтеграції SSO.",
+                "Test access uses the configured server token. Test access is read-only. Regular sign-in is unavailable until SSO integration.",
+                "Тестовий вхід використовує налаштований серверний токен. Тестовий доступ лише для читання. Основний вхід недоступний до інтеграції SSO.",
               )}
             </p>
+            {!loaderData.testAccessEnabled && (
+              <p className="auth-placeholder-note" role="status">
+                {tr("Protected test access is not configured.", "Захищений тестовий доступ ще не налаштовано.")}
+              </p>
+            )}
             <p className="auth-support">
               {tr(
                 "Need help? Contact the university IT service desk.",

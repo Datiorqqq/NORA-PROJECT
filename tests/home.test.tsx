@@ -1,16 +1,18 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import Home, { loader, meta } from "../app/routes/home";
 
 describe("Moodle login page", () => {
   it("declares the Nora title and foundation status", () => {
     expect(meta()).toEqual([{ title: "Вхід у Moodle — Nora" }]);
-    expect(loader()).toEqual({ service: "Nora", status: "foundation" });
+    vi.stubEnv("NORA_QA_PRIVATE_ACCESS", "0");
+    expect(loader()).toEqual({ service: "Nora", status: "foundation", testAccessEnabled: false });
+    vi.unstubAllEnvs();
   });
 
-  it("disables regular SSO and submits a personal test token to Nora", () => {
-    const html = renderToStaticMarkup(createElement(Home));
+  it("disables regular SSO and renders one-click test access without credential inputs", () => {
+    const html = renderToStaticMarkup(createElement(Home, { loaderData: { service: "Nora", status: "foundation", testAccessEnabled: true } } as React.ComponentProps<typeof Home>));
 
     expect(html).toContain("auth-form-wrap");
     expect(html).toContain("nora-mark");
@@ -24,8 +26,8 @@ describe("Moodle login page", () => {
     expect(html).toContain('method="post"');
     expect(html).not.toContain('target="_blank"');
     expect(html).toContain("Тестовий доступ лише для читання");
-    expect(html).toContain('type="password"');
+    expect(html).not.toContain('type="password"');
     expect(html).not.toContain('name="email"');
-    expect(html).toContain('name="token"');
+    expect(html).not.toContain('name="token"');
   });
 });

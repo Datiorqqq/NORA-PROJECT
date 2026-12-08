@@ -7,7 +7,6 @@ const ORIGINS = ["https://nora.qdip.ai", "https://nora-web-qa.up.railway.app"];
 const SESSION_MS = 15 * 60 * 1000;
 const MAX_SESSIONS = 128;
 const MAX_REQUESTS = 8;
-const TOKEN_PATTERN = /^[A-Za-z0-9._~-]{16,256}$/;
 
 export const testPrivateHeaders = {
   "Cache-Control": "private, no-store",
@@ -15,7 +14,7 @@ export const testPrivateHeaders = {
 };
 
 export type TestCourse = { id: number; title: string };
-type Session = { token: string; userId: number; expiresAt: number };
+type Session = { userId: number; expiresAt: number };
 export class TestAccessError extends Error {
   constructor(public status: 400 | 401 | 403 | 405 | 413 | 415 | 429 | 502 | 503) {
     super("Test Moodle access failed");
@@ -119,11 +118,13 @@ async function ownCourses(token: string, userId: number, fetcher: typeof fetch) 
 export function createTestMoodleAccess({
   secret,
   secure,
+  token,
   now = Date.now,
   fetcher = fetch,
 }: {
   secret: string;
   secure: boolean;
+  token: string;
   now?: () => number;
   fetcher?: typeof fetch;
 }) {
@@ -190,8 +191,7 @@ export function createTestMoodleAccess({
       if (previous) sessions.delete(previous);
       return { location: "/", cookie: await cookie.serialize("", { maxAge: 0 }) };
     }
-    const token = form.get("token");
-    if (form.size !== 2 || form.get("intent") !== "login" || !token || !TOKEN_PATTERN.test(token)) {
+    if (form.size !== 1 || form.get("intent") !== "login") {
       throw new TestAccessError(400);
     }
     if (now() - windowStart >= 60_000) {
@@ -206,7 +206,7 @@ export function createTestMoodleAccess({
       prune();
       if (previous) sessions.delete(previous);
       if (sessions.size >= MAX_SESSIONS) throw new TestAccessError(429);
-      sessions.set(id, { token, userId, expiresAt: now() + SESSION_MS });
+      sessions.set(id, { userId, expiresAt: now() + SESSION_MS });
       return { location: "/test/courses", cookie: serialized };
     });
   }
@@ -218,10 +218,10 @@ export function createTestMoodleAccess({
     if (!id || !session) throw new TestAccessError(401);
     try {
       return await limited(async () => {
-        if ((await identity(session.token, fetcher)) !== session.userId) {
+        if ((await identity(token, fetcher)) !== session.userId) {
           throw new TestAccessError(401);
         }
-        const courses = await ownCourses(session.token, session.userId, fetcher);
+        const courses = await ownCourses(token, session.userId, fetcher);
         if (sessions.get(id) !== session || session.expiresAt <= now()) {
           throw new TestAccessError(401);
         }
@@ -236,9 +236,20 @@ export function createTestMoodleAccess({
   return { post, load };
 }
 
+// Shared test-account access is only permitted behind verified private QA access.
+// This flag is a deployment prerequisite, not a substitute for edge authentication.
+export function isTestMoodleConfigured() {
+  const token = process.env.MOODLE_TOKEN?.trim();
+  return process.env.NORA_QA_PRIVATE_ACCESS === "1" && !!token && token.length <= 1024;
+}
+
 let runtime: ReturnType<typeof createTestMoodleAccess> | undefined;
 export function getTestMoodleAccess() {
+  if (!isTestMoodleConfigured()) throw new TestAccessError(503);
+  const token = process.env.MOODLE_TOKEN?.trim();
+  if (!token) throw new TestAccessError(503);
   runtime ??= createTestMoodleAccess({
+    token,
     secret: getRequiredServerEnv("SESSION_SECRET"),
     secure: process.env.NODE_ENV === "production",
   });
