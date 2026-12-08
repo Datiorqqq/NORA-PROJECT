@@ -401,7 +401,7 @@ body:has(.nora-login) {
   }
 }
 
-/* The prototype has no verified password or registration flow. Keep only the real Moodle action. */
+/* Keep regular SSO disabled until the personal Moodle integration is available. */
 .nora-login .auth-toolbar {
   top: max(20px, env(safe-area-inset-top, 0px));
   right: max(20px, env(safe-area-inset-right, 0px));
@@ -461,4 +461,31 @@ body:has(.nora-login) {
   .nora-login .auth-form-title {
     font-size: 26px;
   }
+}
+
+.nora-login .btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.nora-login .btn:disabled:hover {
+  border-color: var(--line);
+}
+
+.nora-login .moodle-test-login-option {
+  margin-top: 12px;
+}
+
+.nora-login .moodle-test-login-button {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  background: #5141a6;
+  color: #fff;
+  border-color: transparent;
+}
+
+.nora-login .moodle-test-login-button:hover {
+  background: #433589;
+  border-color: transparent;
 }
