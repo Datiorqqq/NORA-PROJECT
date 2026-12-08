@@ -47,3 +47,9 @@ export class MoodleUnavailableError extends Error {
     this.reason = safeReason(cause);
   }
 }
+export class MoodleInvalidUrlError extends Error {
+  constructor() {
+    super("Moodle URL must be a valid https URL");
+    this.name = "MoodleInvalidUrlError";
+  }
+}

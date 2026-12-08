@@ -1,0 +1,172 @@
+import axios from "axios";
+import { it } from "vitest";
+import { createDiAction } from "../app/.server/di/query-action";
+import { checkedAssignments } from "../app/.server/di/query-service";
+import { mapAssignment } from "../app/.server/moodle/mappers";
+import {
+  MoodleDataError,
+  MoodleHttpError,
+  MoodleTimeoutError,
+  MoodleUnavailableError,
+} from "../app/.server/moodle/errors";
+
+const origin = "https://e-learning.lnu.edu.ua";
+const endpoint = origin + "/webservice/rest/server.php";
+const functions = [
+  "core_webservice_get_site_info",
+  "core_enrol_get_users_courses",
+  "mod_assign_get_assignments",
+];
+
+function requireSafe(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function safeFailure(error: unknown): string {
+  if (error instanceof MoodleHttpError) return `HTTP ${error.status}`;
+  if (error instanceof MoodleTimeoutError) return "TIMEOUT";
+  if (error instanceof MoodleUnavailableError) return "NETWORK_UNAVAILABLE";
+  if (error instanceof MoodleDataError) {
+    if (error.errorcode === "invalidtoken") return "INVALID_TOKEN";
+    if (["accessexception", "webservice_access_exception"].includes(error.errorcode)) {
+      return "ACCESS_DENIED";
+    }
+    return "MOODLE_API_ERROR";
+  }
+  return "INVALID_OR_INCOMPLETE_DATA";
+}
+
+// Only the authorized test account, explicitly enabled in CI. No public route or login mock.
+it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
+  "real read-only Moodle connector and local DI (one account)",
+  async () => {
+    requireSafe(process.env.MOODLE_TOKEN, "MOODLE_TOKEN secret missing");
+    requireSafe(process.env.MOODLE_URL === origin, "Unexpected Moodle origin");
+    let stage = "connector initialization";
+    const seen: string[] = [];
+    let userId: number | undefined;
+    const courseIds = new Set<number>();
+    const requestId = axios.interceptors.request.use((config) => {
+      requireSafe(config.url === endpoint && config.method === "post", "Unexpected endpoint");
+      const params = config.data;
+      requireSafe(params instanceof URLSearchParams, "Unexpected request format");
+      const operation = params.get("wsfunction");
+      requireSafe(operation && functions.includes(operation), "Unexpected operation");
+      stage = operation;
+      config.maxRedirects = 0;
+      config.proxy = false;
+      if (operation === functions[1]) {
+        requireSafe(params.get("userid") === String(userId), "Wrong identity");
+      }
+      if (operation === functions[2]) {
+        const requested = [...params.entries()]
+          .filter(([key]) => key.startsWith("courseids["))
+          .map(([, value]) => Number(value));
+        requireSafe(
+          requested.length === courseIds.size && requested.every((id) => courseIds.has(id)),
+          "Wrong courses",
+        );
+      }
+      return config;
+    });
+    const responseId = axios.interceptors.response.use((response) => {
+      const data = response.data;
+      requireSafe(data && typeof data === "object", "Unexpected response");
+      if (data.exception) return response;
+      requireSafe(
+        !("warnings" in data) || (Array.isArray(data.warnings) && data.warnings.length === 0),
+        "Incomplete response",
+      );
+      if (stage === functions[0]) {
+        requireSafe(Number.isSafeInteger(data.userid) && data.userid > 0, "Invalid identity");
+        userId = data.userid;
+      } else if (stage === functions[1]) {
+        requireSafe(Array.isArray(data), "Invalid courses");
+        for (const course of data) {
+          requireSafe(Number.isSafeInteger(course.id) && course.id > 0, "Invalid course");
+          courseIds.add(course.id);
+        }
+      } else {
+        requireSafe(Array.isArray(data.courses), "Invalid assignment response");
+        for (const course of data.courses) {
+          requireSafe(courseIds.has(course.id), "Unexpected course");
+          requireSafe(Array.isArray(course.assignments), "Invalid assignments");
+          for (const assignment of course.assignments) {
+            requireSafe(
+              assignment.course === course.id &&
+                Number.isSafeInteger(assignment.id) &&
+                assignment.id > 0 &&
+                Number.isSafeInteger(assignment.cmid) &&
+                assignment.cmid > 0 &&
+                typeof assignment.name === "string" &&
+                Number.isSafeInteger(assignment.duedate) &&
+                assignment.duedate >= 0,
+              "Invalid assignment",
+            );
+          }
+        }
+      }
+      seen.push(stage);
+      console.info("Moodle read-only PASS:", stage);
+      return response;
+    });
+
+    try {
+      const { getOwnAssignments } = await import("../app/.server/moodle/connector");
+      const raw = await getOwnAssignments();
+      requireSafe(seen.includes(functions[0]) && seen.includes(functions[1]), "Missing identity/courses");
+      if (!courseIds.size) {
+        console.info("NO_COURSES: assignment integration not exercised");
+        return;
+      }
+      requireSafe(seen.includes(functions[2]), "Missing assignment response");
+      stage = "mapping and DI";
+      const assignments = checkedAssignments(raw.map((row) => mapAssignment(row, origin)), origin);
+      const asOf = new Date();
+      const action = createDiAction({
+        authorize: async () => ({
+          status: "authorized",
+          moodleOrigin: origin,
+          loadOwnAssignments: async () => assignments,
+        }),
+        now: () => asOf,
+      });
+      const response = await action({
+        request: new Request("https://nora.example.test/api/di/query", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: "upcoming" }),
+        }),
+      });
+      requireSafe(response.status === 200, "DI failed");
+      requireSafe(response.headers.get("Cache-Control") === "private, no-store", "Missing no-store");
+      const result = await response.json();
+      const expected = assignments.filter(
+        (row) => row.dueAtUtc !== null && Date.parse(row.dueAtUtc) >= asOf.getTime(),
+      );
+      requireSafe(
+        result.operation === "upcoming" &&
+          result.source === "moodle" &&
+          Array.isArray(result.items) &&
+          result.items.length === expected.length &&
+          expected.every((row) =>
+            result.items.some(
+              (item: { courseId: string; assignmentId: string; dueAtUtc: string }) =>
+                item.courseId === row.courseId &&
+                item.assignmentId === row.assignmentId &&
+                item.dueAtUtc === row.dueAtUtc,
+            ),
+          ),
+        "DI result mismatch",
+      );
+      console.info("Moodle → local DI PASS", assignments.length ? "nonempty dataset" : "empty dataset");
+    } catch (error) {
+      // Never print Moodle responses, exceptions, IDs, course names or credentials.
+      throw new Error(`Live check failed at ${stage}: ${safeFailure(error)}`);
+    } finally {
+      axios.interceptors.request.eject(requestId);
+      axios.interceptors.response.eject(responseId);
+    }
+  },
+  30_000,
+);

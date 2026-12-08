@@ -27,3 +27,10 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Authorized Moodle read-only integration
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feat/30-di-route'
+        env:
+          NORA_MOODLE_LIVE: "1"
+          MOODLE_URL: https://e-learning.lnu.edu.ua
+          MOODLE_TOKEN: ${{ secrets.MOODLE_TOKEN }}
+        run: node_modules/.bin/vitest run tests/moodle-live.test.ts

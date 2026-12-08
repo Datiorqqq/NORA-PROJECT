@@ -14,15 +14,18 @@ const request = (body: unknown, cookie = "A") =>
   });
 
 function mapped(id: number, course = 1) {
-  return mapAssignment({
-    id,
-    cmid: id,
-    course,
-    name: `task-${id}`,
-    duedate: Date.parse("2026-12-07T11:00:00Z") / 1000,
-    allowsubmissionsfromdate: 0,
-    grade: 0,
-  });
+  return mapAssignment(
+    {
+      id,
+      cmid: id,
+      course,
+      name: `task-${id}`,
+      duedate: Date.parse("2026-12-07T11:00:00Z") / 1000,
+      allowsubmissionsfromdate: 0,
+      grade: 0,
+    },
+    origin,
+  );
 }
 
 function fixture() {
