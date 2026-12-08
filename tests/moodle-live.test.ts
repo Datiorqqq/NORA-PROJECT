@@ -114,14 +114,20 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
     try {
       const { getOwnAssignments } = await import("../app/.server/moodle/connector");
       const raw = await getOwnAssignments();
-      requireSafe(seen.includes(functions[0]) && seen.includes(functions[1]), "Missing identity/courses");
+      requireSafe(
+        seen.includes(functions[0]) && seen.includes(functions[1]),
+        "Missing identity/courses",
+      );
       if (!courseIds.size) {
         console.info("NO_COURSES: assignment integration not exercised");
         return;
       }
       requireSafe(seen.includes(functions[2]), "Missing assignment response");
       stage = "mapping and DI";
-      const assignments = checkedAssignments(raw.map((row) => mapAssignment(row, origin)), origin);
+      const assignments = checkedAssignments(
+        raw.map((row) => mapAssignment(row, origin)),
+        origin,
+      );
       const asOf = new Date();
       const action = createDiAction({
         authorize: async () => ({
@@ -139,7 +145,10 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
         }),
       });
       requireSafe(response.status === 200, "DI failed");
-      requireSafe(response.headers.get("Cache-Control") === "private, no-store", "Missing no-store");
+      requireSafe(
+        response.headers.get("Cache-Control") === "private, no-store",
+        "Missing no-store",
+      );
       const result = await response.json();
       const expected = assignments.filter(
         (row) => row.dueAtUtc !== null && Date.parse(row.dueAtUtc) >= asOf.getTime(),
@@ -159,7 +168,10 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
           ),
         "DI result mismatch",
       );
-      console.info("Moodle → local DI PASS", assignments.length ? "nonempty dataset" : "empty dataset");
+      console.info(
+        "Moodle → local DI PASS",
+        assignments.length ? "nonempty dataset" : "empty dataset",
+      );
     } catch (error) {
       // Never print Moodle responses, exceptions, IDs, course names or credentials.
       throw new Error(`Live check failed at ${stage}: ${safeFailure(error)}`);
