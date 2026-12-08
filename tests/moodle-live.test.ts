@@ -18,14 +18,26 @@ const functions = [
   "mod_assign_get_assignments",
 ];
 
-function requireSafe(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(message);
-}
-
 function safeFailure(error: unknown): string {
   if (error instanceof MoodleHttpError) return `HTTP ${error.status}`;
   if (error instanceof MoodleTimeoutError) return "TIMEOUT";
-  if (error instanceof MoodleUnavailableError) return "NETWORK_UNAVAILABLE";
+  if (error instanceof MoodleUnavailableError) {
+    const knownCodes = [
+      "ECONNRESET",
+      "ECONNREFUSED",
+      "ENOTFOUND",
+      "EAI_AGAIN",
+      "ERR_NETWORK",
+      "ERR_BAD_RESPONSE",
+      "ERR_BAD_REQUEST",
+      "ERR_CANCELED",
+      "EPIPE",
+    ];
+    const reason = error.reason;
+    return reason && knownCodes.includes(reason)
+      ? `NETWORK_UNAVAILABLE:${reason}`
+      : "CONNECTOR_WRAPPED_ERROR";
+  }
   if (error instanceof MoodleDataError) {
     if (error.errorcode === "invalidtoken") return "INVALID_TOKEN";
     if (["accessexception", "webservice_access_exception"].includes(error.errorcode)) {
@@ -40,6 +52,14 @@ function safeFailure(error: unknown): string {
 it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
   "real read-only Moodle connector and local DI (one account)",
   async () => {
+    let validationFailure: string | undefined;
+    function requireSafe(condition: unknown, message: string): asserts condition {
+      if (!condition) {
+        validationFailure = message;
+        throw new Error(message);
+      }
+    }
+
     requireSafe(process.env.MOODLE_TOKEN, "MOODLE_TOKEN secret missing");
     requireSafe(process.env.MOODLE_URL === origin, "Unexpected Moodle origin");
     let stage = "connector initialization";
@@ -92,16 +112,20 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
           requireSafe(courseIds.has(course.id), "Unexpected course");
           requireSafe(Array.isArray(course.assignments), "Invalid assignments");
           for (const assignment of course.assignments) {
+            requireSafe(assignment && typeof assignment === "object", "Invalid assignment");
+            requireSafe(assignment.course === course.id, "Assignment course mismatch");
             requireSafe(
-              assignment.course === course.id &&
-                Number.isSafeInteger(assignment.id) &&
-                assignment.id > 0 &&
-                Number.isSafeInteger(assignment.cmid) &&
-                assignment.cmid > 0 &&
-                typeof assignment.name === "string" &&
-                Number.isSafeInteger(assignment.duedate) &&
-                assignment.duedate >= 0,
-              "Invalid assignment",
+              Number.isSafeInteger(assignment.id) && assignment.id > 0,
+              "Invalid assignment ID",
+            );
+            requireSafe(
+              Number.isSafeInteger(assignment.cmid) && assignment.cmid > 0,
+              "Invalid course module ID",
+            );
+            requireSafe(typeof assignment.name === "string", "Invalid assignment name");
+            requireSafe(
+              Number.isSafeInteger(assignment.duedate) && assignment.duedate >= 0,
+              "Invalid assignment deadline",
             );
           }
         }
@@ -174,7 +198,7 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
       );
     } catch (error) {
       // Never print Moodle responses, exceptions, IDs, course names or credentials.
-      throw new Error(`Live check failed at ${stage}: ${safeFailure(error)}`);
+      throw new Error(`Live check failed at ${stage}: ${validationFailure ?? safeFailure(error)}`);
     } finally {
       axios.interceptors.request.eject(requestId);
       axios.interceptors.response.eject(responseId);
