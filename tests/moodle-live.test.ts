@@ -99,6 +99,24 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
       requireSafe(data && typeof data === "object", "Unexpected response");
       if (data.exception) return response;
       if (stage === functions[2] && Array.isArray(data.warnings) && data.warnings.length > 0) {
+        // Log only aggregate diagnostics and allowlisted classifications, never IDs or messages.
+        const scopes = { course: 0, module: 0, other: 0 };
+        const reasons = new Set<string>();
+        for (const warning of data.warnings) {
+          if (warning?.item === "course") scopes.course++;
+          else if (warning?.item === "module") scopes.module++;
+          else scopes.other++;
+
+          const message = typeof warning?.message === "string" ? warning.message : "";
+          if (message.includes("No access rights in module context")) {
+            reasons.add("MODULE_ACCESS_DENIED");
+          } else if (message.includes("No access rights in course context")) {
+            reasons.add("COURSE_ACCESS_DENIED");
+          } else {
+            reasons.add("OTHER_OR_LOCALIZED");
+          }
+        }
+        console.info("Moodle warning scopes", scopes, [...reasons]);
         // Let the updated connector reject partial data, rather than wrapping our assertion.
         return response;
       }
