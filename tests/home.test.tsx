@@ -9,14 +9,20 @@ describe("Moodle login page", () => {
     expect(loader()).toEqual({ service: "Nora", status: "foundation" });
   });
 
-  it("links to the official Moodle sign-in without claiming a Nora session", () => {
-    const html = renderToStaticMarkup(
-      createElement(Home, { loaderData: loader() } as React.ComponentProps<typeof Home>),
-    );
+  it("renders the Figma login layout with the official Moodle sign-in and no fake session", () => {
+    const html = renderToStaticMarkup(createElement(Home));
 
+    expect(html).toContain("auth-form-wrap");
+    expect(html).toContain("nora-mark");
+    expect(html).toContain("auth-lava");
     expect(html).toContain('action="https://e-learning.lnu.edu.ua/login/index.php"');
+    expect(html).toContain('method="get"');
     expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
     expect(html).toContain("OpenID Connect");
     expect(html).toContain("Сесію Nora цей крок");
+    expect(html).not.toContain('type="password"');
+    expect(html).not.toContain('name="email"');
+    expect(html).not.toContain('name="token"');
   });
 });

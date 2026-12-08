@@ -1,87 +1,464 @@
-.moodle-login-page {
-  min-height: 100svh;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: #f7f8fb;
-  color: #172033;
-  font-family:
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
-}
-
-.moodle-login-panel {
+/* Login layout and palette adapted from Figma/prototype/styles. */
+.nora-login,
+.nora-login * {
   box-sizing: border-box;
-  width: min(100%, 540px);
-  padding: clamp(24px, 5vw, 40px);
-  border: 1px solid #e1e5ec;
-  border-radius: 18px;
-  background: #ffffff;
 }
 
-.moodle-login-brand {
-  margin: 0 0 24px;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+body:has(.nora-login) {
+  margin: 0;
 }
 
-.moodle-login-panel h1 {
-  margin: 0 0 16px;
-  font-size: clamp(25px, 4vw, 32px);
-  line-height: 1.2;
+.nora-login {
+  --accent: #303034;
+  --accent-dark: #1e1e22;
+  --ink: #242428;
+  --muted: #5c5c65;
+  --faint: #66666f;
+  --canvas: #fafafa;
+  --surface: #ffffff;
+  --line: #e3e3e7;
+  --nora-mark-accent: #6650ba;
+  --text-stroke-strong: 0 transparent;
+  --text-outline: none;
+  color: var(--ink);
+  font-family: "Inter", system-ui, sans-serif;
+  min-height: 100dvh;
 }
 
-.moodle-login-description,
-.moodle-login-instructions,
-.moodle-login-disclaimer {
-  font-size: 15px;
-  line-height: 1.55;
+.nora-login.dark {
+  --accent: #dedee6;
+  --accent-dark: #f0f0f4;
+  --ink: #f3f3f6;
+  --muted: #bcbcc6;
+  --faint: #bcbcc6;
+  --canvas: #1d1d22;
+  --surface: #27272e;
+  --line: #42424b;
+  --nora-mark-accent: #6366f1;
+  color-scheme: dark;
 }
 
-.moodle-login-description {
-  margin: 0 0 24px;
-  color: #465266;
-}
-
-.moodle-login-form {
-  margin: 0 0 24px;
-}
-
-.moodle-login-submit {
-  box-sizing: border-box;
-  display: block;
-  width: 100%;
-  min-height: 48px;
-  padding: 12px 16px;
-  border: 0;
+.nora-login .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--line);
   border-radius: 10px;
-  background: #183e87;
-  color: #fff;
+  color: var(--ink);
+  background: var(--canvas);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 
-.moodle-login-submit:hover {
-  background: #143473;
+.nora-login .btn:hover {
+  border-color: var(--muted);
 }
 
-.moodle-login-submit:focus-visible {
-  outline: 3px solid #80a8ff;
+.nora-login .btn:focus-visible {
+  outline: 3px solid #818cf8;
   outline-offset: 3px;
 }
 
-.moodle-login-instructions {
-  margin: 0 0 16px;
+.nora-login .language-toggle {
+  min-height: 44px;
+  padding: 3px;
+  gap: 2px;
 }
 
-.moodle-login-disclaimer {
+.nora-login .language-toggle span {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 34px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.nora-login .language-toggle span.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(16, 24, 40, 0.08);
+}
+
+.nora-login .auth-theme-toggle {
+  width: 44px;
+  height: 44px;
+}
+
+.nora-login .nora-mark {
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+}
+
+.nora-login .nora-mark svg {
+  width: 78%;
+  height: 78%;
+}
+
+.nora-login.dark .nora-mark svg > path:first-child {
+  fill: #818cf8;
+}
+
+.nora-login .auth-form-panel {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+}
+.nora-login .auth-toolbar {
+  position: absolute;
+  top: 28px;
+  right: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nora-login .auth-theme-toggle {
+  border: 1px solid var(--line);
+  background: var(--canvas);
+}
+.nora-login .auth-form-title {
+  color: var(--ink);
+  font-size: 30px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  font-weight: 700;
+  -webkit-text-stroke: var(--text-stroke-strong);
+  text-shadow: var(--text-outline);
+}
+.nora-login .auth-form-subtitle {
+  margin: 10px 0 24px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.nora-login .moodle-login-option {
+  margin-top: 16px;
+}
+.nora-login .moodle-option-button {
+  width: 100%;
+  min-height: 52px;
+  padding: 7px 10px;
+  justify-content: flex-start;
+  text-align: left;
+}
+.nora-login .moodle-option-icon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: #fff;
+  background: linear-gradient(145deg, var(--accent), var(--accent-dark));
+}
+.nora-login .moodle-option-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.nora-login .moodle-option-copy strong {
+  color: var(--ink);
+  font-size: 10px;
+}
+.nora-login .moodle-option-copy small {
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 500;
+}
+.nora-login .auth-placeholder-note {
+  margin: 10px 0 0;
+  color: var(--faint);
+  text-align: center;
+  font-size: 8px;
+  line-height: 1.5;
+}
+.nora-login .auth-support {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  text-align: center;
+  font-size: 8px;
+}
+/* Centered authentication layout */
+.nora-login .auth-page {
+  --auth-blob-a: #fff;
+  --auth-blob-b: #cfcfcf;
+  --auth-blob-opacity: 0.9;
+  position: relative;
+  isolation: isolate;
+  display: block;
+  width: 100%;
+  min-height: 100dvh;
+  background: #e4e4e4;
+}
+.nora-login.dark .auth-page {
+  --auth-blob-a: #34343d;
+  --auth-blob-b: #17171c;
+  --auth-blob-opacity: 0.75;
+  background: #0a0a0a;
+}
+.nora-login .auth-lava {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: -1;
+  pointer-events: none;
+}
+.nora-login .auth-lava > span {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--w);
+  height: var(--h);
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--auth-blob-a), var(--auth-blob-b));
+  opacity: var(--auth-blob-opacity);
+  filter: blur(45px);
+  transform: rotate(var(--r));
+  animation: auth-drift var(--t) ease-in-out var(--d) infinite alternate;
+  will-change: transform;
+}
+.nora-login .auth-lava > span:nth-child(1) {
+  --w: 11vw;
+  --h: 75vh;
+  --x: 6vw;
+  --y: -10vh;
+  --r: 12deg;
+  --dx: 5vw;
+  --dy: 8vh;
+  --t: 26s;
+  --d: 0s;
+}
+.nora-login .auth-lava > span:nth-child(2) {
+  --w: 9vw;
+  --h: 60vh;
+  --x: 30vw;
+  --y: 55vh;
+  --r: -20deg;
+  --dx: -4vw;
+  --dy: -10vh;
+  --t: 32s;
+  --d: -8s;
+}
+.nora-login .auth-lava > span:nth-child(3) {
+  --w: 13vw;
+  --h: 85vh;
+  --x: 48vw;
+  --y: -30vh;
+  --r: 8deg;
+  --dx: 6vw;
+  --dy: 12vh;
+  --t: 38s;
+  --d: -15s;
+}
+.nora-login .auth-lava > span:nth-child(4) {
+  --w: 8vw;
+  --h: 55vh;
+  --x: 68vw;
+  --y: 50vh;
+  --r: 25deg;
+  --dx: -5vw;
+  --dy: -8vh;
+  --t: 28s;
+  --d: -5s;
+}
+.nora-login .auth-lava > span:nth-child(5) {
+  --w: 12vw;
+  --h: 80vh;
+  --x: 86vw;
+  --y: -5vh;
+  --r: -14deg;
+  --dx: -4vw;
+  --dy: 10vh;
+  --t: 34s;
+  --d: -20s;
+}
+@keyframes auth-drift {
+  from {
+    transform: translate(0, 0) rotate(var(--r)) scale(1);
+  }
+  50% {
+    transform: translate(var(--dx), var(--dy)) rotate(calc(var(--r) + 14deg)) scale(0.85, 1.18);
+  }
+  to {
+    transform: translate(calc(var(--dx) * -0.7), calc(var(--dy) * -1))
+      rotate(calc(var(--r) - 10deg)) scale(1.1, 0.92);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nora-login .auth-lava > span {
+    animation: none;
+    will-change: auto;
+  }
+}
+.nora-login .auth-brand-panel {
+  display: none;
+}
+.nora-login.app-shell .auth-page .auth-form-panel {
+  min-height: 100dvh;
+  align-items: safe center;
+  padding: 78px 20px 36px;
+  background: transparent;
+  backdrop-filter: none;
+}
+.nora-login .auth-form-wrap {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 520px);
+  padding: clamp(20px, 4vw, 34px);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: 0 12px 45px #2420380d;
+}
+.nora-login.app-shell:not(.dark) .auth-form-wrap {
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 24px 48px -16px rgba(0, 0, 0, 0.14);
+}
+.nora-login .auth-mobile-brand {
+  display: flex;
+  justify-content: center;
+  margin: 0 auto 18px;
+}
+.nora-login .auth-mobile-brand .brand-logo {
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.nora-login .auth-form-title {
+  text-align: center;
+  font-size: clamp(28px, 5vw, 38px);
+  font-weight: 800;
+  text-wrap: balance;
+}
+.nora-login .auth-form-subtitle {
+  text-align: center;
+}
+.nora-login .auth-form-eyebrow {
+  display: none;
+}
+
+.nora-login.dark .auth-lava > span {
+  opacity: 0.9;
+  animation-name: auth-glow-drift;
+  filter: blur(65px);
+  background: radial-gradient(ellipse, #646477 0%, #414150 40%, transparent 74%);
+}
+.nora-login.dark .auth-lava > span:nth-child(1) {
+  --w: clamp(460px, 98vw, 1580px);
+  --h: clamp(440px, 106vh, 1060px);
+  --x: -23vw;
+  --y: -29vh;
+  --travel: 1;
+  animation-duration: 20s;
+}
+.nora-login.dark .auth-lava > span:nth-child(2) {
+  --w: clamp(245px, 43vw, 740px);
+  --h: clamp(300px, 67vh, 720px);
+  --x: auto;
+  --y: auto;
+  right: -10vw;
+  bottom: -14vh;
+  --travel: -1;
+  animation-duration: 25s;
+}
+.nora-login.dark .auth-lava > span:nth-child(n + 3) {
+  display: none;
+}
+
+@keyframes auth-glow-drift {
+  0% {
+    transform: translate(0, 0) rotate(var(--r));
+  }
+  30% {
+    transform: translate(calc(7vw * var(--travel)), 6vh) rotate(calc(var(--r) + 9deg))
+      scale(1.08, 0.95);
+  }
+  65% {
+    transform: translate(calc(2vw * var(--travel)), -5vh) rotate(calc(var(--r) - 6deg))
+      scale(0.94, 1.11);
+  }
+  100% {
+    transform: translate(calc(10vw * var(--travel)), 2vh) rotate(var(--r)) scale(1.1, 1.04);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nora-login.dark .auth-lava > span {
+    animation: none;
+  }
+}
+
+/* The prototype has no verified password or registration flow. Keep only the real Moodle action. */
+.nora-login .auth-toolbar {
+  top: max(20px, env(safe-area-inset-top, 0px));
+  right: max(20px, env(safe-area-inset-right, 0px));
+}
+
+.nora-login.app-shell .auth-page .auth-form-panel {
+  padding: max(88px, calc(env(safe-area-inset-top, 0px) + 72px))
+    max(20px, env(safe-area-inset-right, 0px)) max(36px, env(safe-area-inset-bottom, 0px))
+    max(20px, env(safe-area-inset-left, 0px));
+}
+
+.nora-login .auth-form-title {
   margin: 0;
-  padding-top: 16px;
-  border-top: 1px solid #e1e5ec;
-  color: #576376;
+}
+
+.nora-login .auth-form-subtitle {
+  font-size: 14px;
+}
+
+.nora-login .moodle-login-option {
+  margin-top: 0;
+}
+
+.nora-login .moodle-option-button {
+  min-height: 60px;
+  padding: 10px 12px;
+  white-space: normal;
+  justify-content: flex-start;
+}
+
+.nora-login .moodle-option-icon {
+  background: #5141a6;
+}
+
+.nora-login .moodle-option-copy strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.nora-login .moodle-option-copy small {
+  font-size: 12px;
+}
+
+.nora-login .auth-placeholder-note {
+  font-size: 13px;
+  line-height: 1.6;
+  margin-top: 14px;
+}
+
+.nora-login .auth-support {
+  font-size: 12px;
+  line-height: 1.6;
+  margin-bottom: 0;
+}
+
+@media (max-width: 760px) {
+  .nora-login .auth-form-title {
+    font-size: 26px;
+  }
 }
