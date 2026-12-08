@@ -409,8 +409,8 @@ body:has(.nora-login) {
 
 .nora-login.app-shell .auth-page .auth-form-panel {
   padding: max(88px, calc(env(safe-area-inset-top, 0px) + 72px))
-    max(20px, env(safe-area-inset-right, 0px))
-    max(36px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
+    max(20px, env(safe-area-inset-right, 0px)) max(36px, env(safe-area-inset-bottom, 0px))
+    max(20px, env(safe-area-inset-left, 0px));
 }
 
 .nora-login .auth-form-title {
