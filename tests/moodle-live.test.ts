@@ -98,6 +98,30 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
       const data = response.data;
       requireSafe(data && typeof data === "object", "Unexpected response");
       if (data.exception) return response;
+      if (stage === functions[2]) {
+        requireSafe(Array.isArray(data.courses), "Invalid assignment response");
+        let returnedAssignments = 0;
+        let coursesWithAssignments = 0;
+        let withDeadline = 0;
+        for (const course of data.courses) {
+          requireSafe(courseIds.has(course.id), "Unexpected course");
+          requireSafe(Array.isArray(course.assignments), "Invalid assignments");
+          returnedAssignments += course.assignments.length;
+          if (course.assignments.length > 0) coursesWithAssignments++;
+          for (const assignment of course.assignments) {
+            requireSafe(assignment && typeof assignment === "object", "Invalid assignment");
+            requireSafe(assignment.course === course.id, "Assignment course mismatch");
+            if (Number.isSafeInteger(assignment.duedate) && assignment.duedate > 0) withDeadline++;
+          }
+        }
+        console.info("Moodle assignment totals", {
+          enrolledCourses: courseIds.size,
+          returnedCourses: data.courses.length,
+          coursesWithAssignments,
+          returnedAssignments,
+          withDeadline,
+        });
+      }
       if (stage === functions[2] && Array.isArray(data.warnings) && data.warnings.length > 0) {
         // Log only aggregate diagnostics and allowlisted classifications, never IDs or messages.
         const scopes = { course: 0, module: 0, other: 0 };
