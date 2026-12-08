@@ -178,7 +178,9 @@ export function createTestMoodleAccess({
 
   async function post(request: Request) {
     requirePost(request);
-    if (request.headers.get("Content-Type")?.split(";")[0] !== "application/x-www-form-urlencoded") {
+    if (
+      request.headers.get("Content-Type")?.split(";")[0] !== "application/x-www-form-urlencoded"
+    ) {
       throw new TestAccessError(415);
     }
     const form = new URLSearchParams(await boundedText(request.body, 2048));

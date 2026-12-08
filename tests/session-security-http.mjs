@@ -148,7 +148,10 @@ test(
     assert.ok(setCookie.includes("Secure"));
     const cookie = setCookie.split(";")[0];
     const page = await checkPrivate(
-      await fetch(baseUrl + path, { headers: { Cookie: cookie }, signal: AbortSignal.timeout(20000) }),
+      await fetch(baseUrl + path, {
+        headers: { Cookie: cookie },
+        signal: AbortSignal.timeout(20000),
+      }),
       200,
     );
     assert.ok(page.includes("Мої курси"));

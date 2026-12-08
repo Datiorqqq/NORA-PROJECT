@@ -99,24 +99,28 @@ describe("isolated test Moodle session", () => {
 
   it("rejects malformed, oversized and unsupported requests", async () => {
     const { access, fetcher } = setup();
-    await expect(access.post(request({ intent: "login", token: "a".repeat(3000) }))).rejects.toMatchObject({
+    await expect(
+      access.post(request({ intent: "login", token: "a".repeat(3000) })),
+    ).rejects.toMatchObject({
       status: 413,
     });
     await expect(access.post(get())).rejects.toMatchObject({ status: 405 });
     await expect(
-      access.post(new Request(origin + "/test/courses", {
-        method: "POST",
-        headers: { Origin: origin, "Content-Type": "application/json" },
-        body: "{}",
-      })),
+      access.post(
+        new Request(origin + "/test/courses", {
+          method: "POST",
+          headers: { Origin: origin, "Content-Type": "application/json" },
+          body: "{}",
+        }),
+      ),
     ).rejects.toMatchObject({ status: 415 });
     expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("never exposes upstream error content or invalid data", async () => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
-      Response.json({ exception: "error", message: tokenA }),
-    );
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ exception: "error", message: tokenA }));
     const access = createTestMoodleAccess({ secret, secure: true, fetcher });
     await expect(access.post(request({ intent: "login", token: tokenA }))).rejects.toMatchObject({
       status: 502,
@@ -124,4 +128,3 @@ describe("isolated test Moodle session", () => {
     });
   });
 });
-

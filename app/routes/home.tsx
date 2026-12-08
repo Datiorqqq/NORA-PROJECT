@@ -123,11 +123,7 @@ export default function Home() {
                 </svg>
               </button>
             </div>
-            <form
-              className="moodle-test-login-option"
-              action="/test/courses"
-              method="post"
-            >
+            <form className="moodle-test-login-option" action="/test/courses" method="post">
               <input type="hidden" name="intent" value="login" />
               <label className="test-token-label">
                 {tr("Test Moodle token", "Тестовий токен Moodle")}

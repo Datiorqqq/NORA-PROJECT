@@ -68,9 +68,7 @@ export default function TestCourses({ loaderData, actionData }: Route.ComponentP
       <section className="test-courses-panel" aria-labelledby="test-courses-title">
         <p className="test-courses-label">NORA · Тестовий режим Moodle</p>
         <h1 id="test-courses-title">Мої курси</h1>
-        {actionData?.error || error ? (
-          <p role="alert">{actionData?.error ?? error}</p>
-        ) : null}
+        {actionData?.error || error ? <p role="alert">{actionData?.error ?? error}</p> : null}
         {courses !== null ? (
           <>
             <p>Джерело: тестовий Moodle ЛНУ. Доступ лише для читання.</p>
