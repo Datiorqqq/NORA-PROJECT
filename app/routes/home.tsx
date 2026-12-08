@@ -143,7 +143,10 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             </p>
             {!loaderData.testAccessEnabled && (
               <p className="auth-placeholder-note" role="status">
-                {tr("Protected test access is not configured.", "Захищений тестовий доступ ще не налаштовано.")}
+                {tr(
+                  "Protected test access is not configured.",
+                  "Захищений тестовий доступ ще не налаштовано.",
+                )}
               </p>
             )}
             <p className="auth-support">

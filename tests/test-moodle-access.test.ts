@@ -45,7 +45,13 @@ function setup(configuredToken = tokenA) {
     expect(params.get("userid")).toBe(String(id));
     return Response.json([{ id, fullname: "Course " + id, private: token }]);
   });
-  const access = createTestMoodleAccess({ secret, secure: true, token: configuredToken, now: () => time, fetcher });
+  const access = createTestMoodleAccess({
+    secret,
+    secure: true,
+    token: configuredToken,
+    now: () => time,
+    fetcher,
+  });
   return {
     access,
     fetcher,
@@ -83,16 +89,20 @@ describe("isolated test Moodle session", () => {
     await expect(
       access.post(request({ intent: "login" }, undefined, "https://evil.example")),
     ).rejects.toMatchObject({ status: 403 });
-    await expect(
-      access.post(request({ intent: "login", userid: "2" })),
-    ).rejects.toMatchObject({ status: 400 });
-    await expect(access.post(request({ intent: "login", token: tokenB }))).rejects.toMatchObject({ status: 400 });
+    await expect(access.post(request({ intent: "login", userid: "2" }))).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(access.post(request({ intent: "login", token: tokenB }))).rejects.toMatchObject({
+      status: 400,
+    });
     expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("rejects invalid tokens, expires and revokes sessions, and supports logout", async () => {
     const { access, expire, revoke } = setup();
-    await expect(setup("invalid-token-000000000").access.post(request({ intent: "login" }))).rejects.toMatchObject({ status: 401 });
+    await expect(
+      setup("invalid-token-000000000").access.post(request({ intent: "login" })),
+    ).rejects.toMatchObject({ status: 401 });
     const first = await access.post(request({ intent: "login" }));
     await access.post(request({ intent: "logout" }, first.cookie));
     await expect(access.load(get(first.cookie))).rejects.toMatchObject({ status: 401 });

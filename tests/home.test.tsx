@@ -12,7 +12,11 @@ describe("Moodle login page", () => {
   });
 
   it("disables regular SSO and renders one-click test access without credential inputs", () => {
-    const html = renderToStaticMarkup(createElement(Home, { loaderData: { service: "Nora", status: "foundation", testAccessEnabled: true } } as React.ComponentProps<typeof Home>));
+    const html = renderToStaticMarkup(
+      createElement(Home, {
+        loaderData: { service: "Nora", status: "foundation", testAccessEnabled: true },
+      } as React.ComponentProps<typeof Home>),
+    );
 
     expect(html).toContain("auth-form-wrap");
     expect(html).toContain("nora-mark");

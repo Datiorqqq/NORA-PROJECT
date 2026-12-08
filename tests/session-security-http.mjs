@@ -168,16 +168,20 @@ test(
   },
 );
 
-test("public QA deployment fails closed even when a test token is present", {
-  skip: process.env.NORA_MOODLE_LIVE === "1",
-}, async () => {
-  const response = await fetch(baseUrl + "/test/courses", {
-    method: "POST",
-    headers: { Origin: "https://nora.qdip.ai" },
-    body: new URLSearchParams({ intent: "login" }),
-    redirect: "manual",
-  });
-  assert.equal(response.status, 503);
-  assert.equal(response.headers.get("Set-Cookie"), null);
-  assert.ok(!(await response.text()).includes(token));
-});
+test(
+  "public QA deployment fails closed even when a test token is present",
+  {
+    skip: process.env.NORA_MOODLE_LIVE === "1",
+  },
+  async () => {
+    const response = await fetch(baseUrl + "/test/courses", {
+      method: "POST",
+      headers: { Origin: "https://nora.qdip.ai" },
+      body: new URLSearchParams({ intent: "login" }),
+      redirect: "manual",
+    });
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("Set-Cookie"), null);
+    assert.ok(!(await response.text()).includes(token));
+  },
+);
