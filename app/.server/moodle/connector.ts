@@ -5,6 +5,7 @@ import type {
   MoodleAssignment,
   MoodleAssignmentResponse,
 } from "./types";
+import { MoodlePartialDataError } from "./errors";
 
 export async function getOwnUserId(): Promise<number> {
   const siteInfo = await callMoodle<MoodleSiteInfo>("core_webservice_get_site_info");
@@ -27,6 +28,9 @@ export async function getOwnAssignments(): Promise<MoodleAssignment[]> {
     const response = await callMoodle<MoodleAssignmentResponse>("mod_assign_get_assignments", {
       courseids: courseId,
     });
+    if (response.warnings?.length) {
+      throw new MoodlePartialDataError(response.warnings?.map((w) => w.warningcode));
+    }
     const result: MoodleAssignment[] = [];
     for (const course of response.courses) {
       for (const assignment of course.assignments) {

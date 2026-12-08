@@ -6,6 +6,7 @@ import { mapAssignment } from "../app/.server/moodle/mappers";
 import {
   MoodleDataError,
   MoodleHttpError,
+  MoodlePartialDataError,
   MoodleTimeoutError,
   MoodleUnavailableError,
 } from "../app/.server/moodle/errors";
@@ -37,6 +38,10 @@ function safeFailure(error: unknown): string {
     return reason && knownCodes.includes(reason)
       ? `NETWORK_UNAVAILABLE:${reason}`
       : "CONNECTOR_WRAPPED_ERROR";
+  }
+  if (error instanceof MoodlePartialDataError) {
+    const codes = error.warningCodes.map((code) => (/^\d{1,4}$/.test(code) ? code : "non-numeric"));
+    return `PARTIAL_DATA: warning codes ${[...new Set(codes)].join(",")}`;
   }
   if (error instanceof MoodleDataError) {
     if (error.errorcode === "invalidtoken") return "INVALID_TOKEN";
@@ -93,6 +98,10 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
       const data = response.data;
       requireSafe(data && typeof data === "object", "Unexpected response");
       if (data.exception) return response;
+      if (stage === functions[2] && Array.isArray(data.warnings) && data.warnings.length > 0) {
+        // Let the updated connector reject partial data, rather than wrapping our assertion.
+        return response;
+      }
       requireSafe(
         !("warnings" in data) || (Array.isArray(data.warnings) && data.warnings.length === 0),
         "Incomplete response",
@@ -205,4 +214,50 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
     }
   },
   30_000,
+);
+
+it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
+  "real calendar read-only access for the current test account",
+  async () => {
+    const operation = "core_calendar_get_calendar_events";
+    const start = Math.floor(Date.now() / 1000);
+    if (!process.env.MOODLE_TOKEN || process.env.MOODLE_URL !== origin) {
+      throw new Error("Missing authorized test configuration");
+    }
+    const requestId = axios.interceptors.request.use((config) => {
+      if (
+        config.url !== endpoint ||
+        config.method !== "post" ||
+        !(config.data instanceof URLSearchParams) ||
+        config.data.get("wsfunction") !== operation
+      ) {
+        throw new Error("Unexpected calendar request");
+      }
+      config.maxRedirects = 0;
+      config.proxy = false;
+      return config;
+    });
+    try {
+      const { callMoodle } = await import("../app/.server/moodle/moodleClient");
+      const data = await callMoodle<{ events: unknown[]; warnings?: unknown[] }>(operation, {
+        "options[userevents]": 1,
+        "options[siteevents]": 0,
+        "options[ignorehidden]": 1,
+        "options[timestart]": start,
+        "options[timeend]": start + 30 * 24 * 60 * 60,
+      });
+      if (!Array.isArray(data.events) || (data.warnings && data.warnings.length > 0)) {
+        throw new Error("Invalid or partial calendar response");
+      }
+      console.info(
+        "Moodle calendar PASS",
+        data.events.length ? "nonempty dataset" : "empty dataset",
+      );
+    } catch (error) {
+      throw new Error(`Calendar check failed: ${safeFailure(error)}`);
+    } finally {
+      axios.interceptors.request.eject(requestId);
+    }
+  },
+  15_000,
 );
