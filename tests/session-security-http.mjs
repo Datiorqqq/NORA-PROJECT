@@ -124,7 +124,13 @@ test(
     const post = (body, cookie) =>
       fetch(baseUrl + path, {
         method: "POST",
-        headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}) },
+        headers: {
+          Host: new URL(origin).host,
+          "X-Forwarded-Host": new URL(origin).host,
+          "X-Forwarded-Proto": "https",
+          Origin: origin,
+          ...(cookie ? { Cookie: cookie } : {}),
+        },
         body: new URLSearchParams(body),
         redirect: "manual",
         signal: AbortSignal.timeout(20000),
@@ -176,7 +182,7 @@ test(
   async () => {
     const response = await fetch(baseUrl + "/test/courses", {
       method: "POST",
-      headers: { Origin: "https://nora.qdip.ai" },
+      headers: { Origin: baseUrl },
       body: new URLSearchParams({ intent: "login" }),
       redirect: "manual",
     });
