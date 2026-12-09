@@ -5,7 +5,7 @@ import {
   MoodleUnavailableError,
 } from "./errors";
 import axios, { AxiosError } from "axios";
-function getEnv(name: string): string {
+export function getEnv(name: string): string {
   const variable = process.env[name];
 
   if (!variable) {
