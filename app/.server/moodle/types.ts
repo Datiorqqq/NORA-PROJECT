@@ -37,3 +37,7 @@ export interface MoodleWarning {
   warningcode: string;
   message: string;
 }
+export interface MoodleAssignmentResult {
+  assignments: MoodleAssignment[];
+  omitted: { count: number; reason: string[] };
+}

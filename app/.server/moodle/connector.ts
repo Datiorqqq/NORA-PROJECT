@@ -2,10 +2,10 @@ import { callMoodle } from "./moodleClient";
 import type {
   MoodleSiteInfo,
   MoodleCourse,
-  MoodleAssignment,
   MoodleAssignmentResponse,
+  MoodleAssignmentResult,
+  MoodleAssignment,
 } from "./types";
-import { MoodlePartialDataError } from "./errors";
 
 export async function getOwnUserId(): Promise<number> {
   const siteInfo = await callMoodle<MoodleSiteInfo>("core_webservice_get_site_info");
@@ -20,24 +20,23 @@ export async function getOwnCourses(): Promise<MoodleCourse[]> {
   return userCourseInfo;
 }
 
-export async function getOwnAssignments(): Promise<MoodleAssignment[]> {
+export async function getOwnAssignments(): Promise<MoodleAssignmentResult> {
   const courses = await getOwnCourses();
-  if (courses.length === 0) return [];
+  if (courses.length === 0) return { assignments: [], omitted: { count: 0, reason: [] } };
   else {
     const courseId = courses.map((c) => c.id);
     const response = await callMoodle<MoodleAssignmentResponse>("mod_assign_get_assignments", {
       courseids: courseId,
     });
-    if (response.warnings?.length) {
-      throw new MoodlePartialDataError(response.warnings?.map((w) => w.warningcode));
-    }
-    const result: MoodleAssignment[] = [];
+
+    const assignments: MoodleAssignment[] = [];
     for (const course of response.courses) {
       for (const assignment of course.assignments) {
-        result.push(assignment);
+        assignments.push(assignment);
       }
     }
-
-    return result;
+    const warnings = response.warnings ?? [];
+    const reason = [...new Set(warnings.map((w) => w.message))];
+    return { assignments, omitted: { count: warnings.length, reason } };
   }
 }
