@@ -20,7 +20,12 @@ describe("Moodle login page", () => {
   it("disables regular SSO and opens the protected test entry without a token field", () => {
     const html = renderToStaticMarkup(
       createElement(Home, {
-        loaderData: { service: "Nora", status: "foundation", testAccessEnabled: true, testAccessGranted: true },
+        loaderData: {
+          service: "Nora",
+          status: "foundation",
+          testAccessEnabled: true,
+          testAccessGranted: true,
+        },
       } as React.ComponentProps<typeof Home>),
     );
 

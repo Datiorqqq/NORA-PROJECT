@@ -52,7 +52,10 @@ export async function action({ request }: Route.ActionArgs) {
   } catch (error) {
     return data(
       { testError: true },
-      { status: error instanceof TestAccessError ? error.status : 503, headers: testPrivateHeaders },
+      {
+        status: error instanceof TestAccessError ? error.status : 503,
+        headers: testPrivateHeaders,
+      },
     );
   }
 }
@@ -61,7 +64,11 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
   useEffect(() => {
     const invite = window.location.hash.slice(1);
     if (!invite || !/^[A-Za-z0-9_-]{43}$/.test(invite)) return;
-    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    window.history.replaceState(
+      window.history.state,
+      "",
+      window.location.pathname + window.location.search,
+    );
     if (!loaderData.testAccessEnabled) return;
     const form = document.createElement("form");
     form.method = "POST";
@@ -194,7 +201,10 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
             )}
             {loaderData.testAccessEnabled && !loaderData.testAccessGranted && (
               <p className="auth-placeholder-note" role="status">
-                {tr("Open your private access link once.", "Один раз відкрийте приватне посилання доступу.")}
+                {tr(
+                  "Open your private access link once.",
+                  "Один раз відкрийте приватне посилання доступу.",
+                )}
               </p>
             )}
             {!loaderData.testAccessEnabled && (

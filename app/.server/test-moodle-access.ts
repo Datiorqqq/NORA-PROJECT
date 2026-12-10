@@ -147,7 +147,11 @@ export function createTestMoodleAccess({
     sameSite: "strict",
     path: "/",
     expires: new Date(inviteExpiresAt),
-    secrets: [createHmac("sha256", secret).update("nora-qa-grant:" + inviteHash + ":" + inviteExpiresAt).digest("hex")],
+    secrets: [
+      createHmac("sha256", secret)
+        .update("nora-qa-grant:" + inviteHash + ":" + inviteExpiresAt)
+        .digest("hex"),
+    ],
   });
   const digest = (value: string) => createHash("sha256").update(value).digest();
   const expected = Buffer.from(inviteHash, "hex");

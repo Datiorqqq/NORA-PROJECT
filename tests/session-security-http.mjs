@@ -204,7 +204,10 @@ test(
     );
     await checkPrivate(await fetch(baseUrl + path, { headers: { Cookie: cookie } }), 401);
     const grant = grantCookie.split(";")[0];
-    const home = await checkPrivate(await fetch(baseUrl + "/", { headers: { Cookie: grant } }), 200);
+    const home = await checkPrivate(
+      await fetch(baseUrl + "/", { headers: { Cookie: grant } }),
+      200,
+    );
     assert.ok(home.includes('class="btn moodle-test-login-button">'));
     const reentry = await fetch(baseUrl + "/", {
       method: "POST",
