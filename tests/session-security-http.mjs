@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
 import { createCookieSessionStorage } from "react-router";
@@ -211,5 +214,120 @@ test(
     });
     await checkPrivate(reentry, 303);
     assert.ok(!output.includes(liveToken), "Moodle credential leaked into server log");
+  },
+);
+
+async function until(probe, message) {
+  const end = Date.now() + 25000;
+  while (Date.now() < end) {
+    try {
+      const value = await probe();
+      if (value) return value;
+    } catch {
+      // Navigation can temporarily destroy the browser execution context.
+    }
+    await delay(200);
+  }
+  throw new Error(message);
+}
+
+async function withChrome(callback) {
+  const profile = await mkdtemp(join(tmpdir(), "nora-qa-"));
+  const chrome = spawn(
+    process.env.CHROME_BIN || "google-chrome",
+    [
+      "--headless=new",
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--no-first-run",
+      "--remote-debugging-port=0",
+      "--user-data-dir=" + profile,
+      "about:blank",
+    ],
+    { stdio: "ignore" },
+  );
+  let failed = false;
+  chrome.on("error", () => (failed = true));
+  let socket;
+  try {
+    const target = await until(async () => {
+      if (failed || chrome.exitCode !== null) return false;
+      const port = (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n")[0];
+      const pages = await (await fetch("http://127.0.0.1:" + port + "/json/list")).json();
+      return pages.find((page) => page.type === "page")?.webSocketDebuggerUrl;
+    }, "Chrome CDP did not become available");
+    socket = new WebSocket(target);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener("open", resolve, { once: true });
+      socket.addEventListener("error", () => reject(new Error("Chrome CDP connection failed")), {
+        once: true,
+      });
+    });
+    let sequence = 0;
+    const pending = new Map();
+    socket.addEventListener("message", (event) => {
+      const message = JSON.parse(event.data);
+      const entry = pending.get(message.id);
+      if (!entry) return;
+      pending.delete(message.id);
+      clearTimeout(entry.timeout);
+      if (message.error) entry.reject(new Error("Chrome CDP command failed"));
+      else entry.resolve(message.result);
+    });
+    function command(method, params = {}) {
+      return new Promise((resolve, reject) => {
+        const id = ++sequence;
+        const timeout = setTimeout(() => {
+          pending.delete(id);
+          reject(new Error("Chrome CDP command timed out"));
+        }, 5000);
+        pending.set(id, { resolve, reject, timeout });
+        socket.send(JSON.stringify({ id, method, params }));
+      });
+    }
+    async function evaluate(expression) {
+      const result = await command("Runtime.evaluate", { expression, returnByValue: true });
+      if (result.exceptionDetails) throw new Error("Browser evaluation failed");
+      return result.result.value;
+    }
+    await callback(command, evaluate);
+  } finally {
+    socket?.close();
+    if (!failed && chrome.exitCode === null) {
+      await new Promise((resolve) => {
+        chrome.once("exit", resolve);
+        chrome.kill();
+      });
+    }
+    await rm(profile, { recursive: true, force: true });
+  }
+}
+
+test(
+  "real browser opens the private link and then signs in again using the home button",
+  { skip: process.env.NORA_MOODLE_LIVE !== "1", timeout: 90000 },
+  async () => {
+    await withChrome(async (command, evaluate) => {
+      await command("Page.navigate", { url: baseUrl + "/test/login#" + invite });
+      const courseCount = () =>
+        evaluate(
+          'location.pathname === "/test/courses" && !location.hash && Number(document.body.innerText.match(/Курсів:\\s*([1-9][0-9]*)/)?.[1] || 0)',
+        );
+      const count = await until(courseCount, "Private link did not open real Moodle courses");
+      assert.ok(count > 0);
+      assert.equal(await evaluate('document.cookie.includes("__nora_test_")'), false);
+      await evaluate('document.querySelector(".test-courses-exit").click()');
+      await until(
+        () =>
+          evaluate(
+            'location.pathname === "/" && document.querySelector(".moodle-test-login-button")?.disabled === false',
+          ),
+        "Previously enrolled browser does not have an enabled home button",
+      );
+      await evaluate('document.querySelector(".moodle-test-login-button").click()');
+      const reentry = await until(courseCount, "Home button did not reopen real Moodle courses");
+      assert.equal(reentry, count);
+      console.info("Browser private link and home-button reentry: PASS; courses:", count);
+    });
   },
 );
