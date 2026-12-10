@@ -171,10 +171,7 @@ export function createTestMoodleAccess({
   function requirePost(request: Request) {
     if (request.method !== "POST") throw new TestAccessError(405);
     const origin = request.headers.get("Origin");
-    if (
-      !origin ||
-      (!ORIGINS.includes(origin) && origin !== new URL(request.url).origin)
-    ) {
+    if (!origin || (!ORIGINS.includes(origin) && origin !== new URL(request.url).origin)) {
       throw new TestAccessError(403);
     }
   }
