@@ -10,7 +10,7 @@ const MAX_REQUESTS = 8;
 
 export const testPrivateHeaders = {
   "Cache-Control": "private, no-store",
-  "Referrer-Policy": "no-referrer",
+  "Referrer-Policy": "same-origin",
 };
 
 export type TestCourse = { id: number; title: string };

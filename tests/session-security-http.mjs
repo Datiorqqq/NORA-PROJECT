@@ -125,6 +125,7 @@ test("public QA has no Basic challenge and rejects missing or invalid invitation
   const page = await fetch(baseUrl + "/");
   assert.equal(page.status, 200);
   assert.equal(page.headers.get("WWW-Authenticate"), null);
+  assert.equal(page.headers.get("Referrer-Policy"), "same-origin");
   const body = await page.text();
   assert.ok(body.includes('class="btn moodle-test-login-button" disabled=""'));
   assert.ok(!body.includes(invite));
