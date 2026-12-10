@@ -116,16 +116,17 @@ test("public HTML does not disclose test credentials", async () => {
 });
 
 test("public QA has no Basic challenge and rejects missing or invalid invitations", async () => {
-  const page = await fetch(baseUrl + "/test/login");
+  const old = await fetch(baseUrl + "/test/login", { redirect: "manual" });
+  assert.equal(old.status, 303);
+  assert.equal(old.headers.get("Location"), "/");
+  const page = await fetch(baseUrl + "/");
   assert.equal(page.status, 200);
   assert.equal(page.headers.get("WWW-Authenticate"), null);
-  assert.ok(page.headers.get("Content-Security-Policy")?.includes("form-action 'self'"));
   const body = await page.text();
-  assert.ok(body.includes("location.hash"));
-  assert.ok(body.includes("history.replaceState"));
+  assert.ok(body.includes('class="btn moodle-test-login-button" disabled=""'));
   assert.ok(!body.includes(invite));
   for (const value of ["", "b".repeat(43)]) {
-    const response = await fetch(baseUrl + "/test/login", {
+    const response = await fetch(baseUrl + "/", {
       method: "POST",
       headers: { Origin: baseUrl },
       body: new URLSearchParams({ invite: value }),
@@ -156,7 +157,7 @@ test(
       }
       return body;
     };
-    const signedIn = await fetch(baseUrl + "/test/login", {
+    const signedIn = await fetch(baseUrl + "/", {
       method: "POST",
       headers: { Origin: baseUrl },
       body: new URLSearchParams({ invite }),
@@ -165,8 +166,11 @@ test(
     });
     await checkPrivate(signedIn, 303);
     assert.equal(signedIn.headers.get("Location"), path);
-    const setCookie = signedIn.headers.get("Set-Cookie");
-    assert.ok(setCookie?.startsWith("__nora_test_session="));
+    const cookies = signedIn.headers.getSetCookie();
+    const setCookie = cookies.find((value) => value.startsWith("__nora_test_session="));
+    const grantCookie = cookies.find((value) => value.startsWith("__nora_test_grant="));
+    assert.ok(setCookie);
+    assert.ok(grantCookie?.includes("HttpOnly"));
     assert.ok(setCookie.includes("HttpOnly"));
     assert.ok(setCookie.includes("Secure"));
     assert.equal(signedIn.headers.get("WWW-Authenticate"), null);
@@ -196,6 +200,16 @@ test(
       303,
     );
     await checkPrivate(await fetch(baseUrl + path, { headers: { Cookie: cookie } }), 401);
+    const grant = grantCookie.split(";")[0];
+    const home = await checkPrivate(await fetch(baseUrl + "/", { headers: { Cookie: grant } }), 200);
+    assert.ok(home.includes('class="btn moodle-test-login-button">'));
+    const reentry = await fetch(baseUrl + "/", {
+      method: "POST",
+      headers: { Origin: baseUrl, Cookie: grant },
+      body: new URLSearchParams({ intent: "login" }),
+      redirect: "manual",
+    });
+    await checkPrivate(reentry, 303);
     assert.ok(!output.includes(liveToken), "Moodle credential leaked into server log");
   },
 );

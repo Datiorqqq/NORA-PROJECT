@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createCookie } from "react-router";
 import { getRequiredServerEnv } from "./env";
 
@@ -141,6 +141,14 @@ export function createTestMoodleAccess({
     maxAge: SESSION_MS / 1000,
     secrets: [secret],
   });
+  const grantCookie = createCookie("__nora_test_grant", {
+    httpOnly: true,
+    secure,
+    sameSite: "strict",
+    path: "/",
+    expires: new Date(inviteExpiresAt),
+    secrets: [createHmac("sha256", secret).update("nora-qa-grant:" + inviteHash + ":" + inviteExpiresAt).digest("hex")],
+  });
   const digest = (value: string) => createHash("sha256").update(value).digest();
   const expected = Buffer.from(inviteHash, "hex");
   let activeRequests = 0;
@@ -203,6 +211,16 @@ export function createTestMoodleAccess({
     return !!id && sessions.has(id);
   }
 
+  async function hasGrant(request: Request) {
+    if (now() >= inviteExpiresAt) return false;
+    try {
+      const value: unknown = await grantCookie.parse(request.headers.get("Cookie"));
+      return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
+    } catch {
+      return false;
+    }
+  }
+
   async function login(request: Request) {
     requirePost(request);
     if (request.headers.get("Sec-Fetch-Site") === "cross-site") {
@@ -221,14 +239,14 @@ export function createTestMoodleAccess({
       loginAttempts = 0;
     }
     if (++loginAttempts > 30) throw new TestAccessError(429);
-    if (
-      form.size !== 1 ||
-      !invite ||
-      !/^[A-Za-z0-9_-]{43}$/.test(invite) ||
-      !timingSafeEqual(expected, digest(invite))
-    ) {
-      throw new TestAccessError(401);
-    }
+    const validInvite =
+      form.size === 1 &&
+      !!invite &&
+      /^[A-Za-z0-9_-]{43}$/.test(invite) &&
+      timingSafeEqual(expected, digest(invite));
+    const validGrant =
+      form.size === 1 && form.get("intent") === "login" && (await hasGrant(request));
+    if (!validInvite && !validGrant) throw new TestAccessError(401);
     const previous = await sessionId(request);
     return limited(async () => {
       const userId = await identity(token, fetcher);
@@ -239,7 +257,13 @@ export function createTestMoodleAccess({
       if (sessions.size >= MAX_SESSIONS) throw new TestAccessError(429);
       if (now() >= inviteExpiresAt) throw new TestAccessError(401);
       sessions.set(id, { userId, expiresAt: Math.min(now() + SESSION_MS, inviteExpiresAt) });
-      return { location: "/test/courses", cookie: serialized };
+      return {
+        location: "/test/courses",
+        cookie: serialized,
+        grantCookie: validInvite
+          ? await grantCookie.serialize(randomBytes(32).toString("base64url"))
+          : null,
+      };
     });
   }
 
@@ -265,7 +289,19 @@ export function createTestMoodleAccess({
     }
   }
 
-  return { login, hasSession, post, load };
+  return { login, hasSession, hasGrant, post, load };
+}
+
+export function testLoginResponse(result: {
+  location: string;
+  cookie: string;
+  grantCookie: string | null;
+}) {
+  const headers = new Headers(testPrivateHeaders);
+  headers.set("Location", result.location);
+  headers.append("Set-Cookie", result.cookie);
+  if (result.grantCookie) headers.append("Set-Cookie", result.grantCookie);
+  return new Response(null, { status: 303, headers });
 }
 
 // The invitation is a separate expiring QA capability, never a Moodle credential.
