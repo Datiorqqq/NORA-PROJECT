@@ -311,12 +311,24 @@ test(
   { skip: process.env.NORA_MOODLE_LIVE !== "1", timeout: 90000 },
   async () => {
     await withChrome(async (command, evaluate) => {
-      await command("Page.navigate", { url: baseUrl + "/test/login#" + invite });
+      const browserLogStart = output.length;
+      await command("Page.navigate", { url: baseUrl + "/#" + invite });
       const courseCount = () =>
         evaluate(
           'location.pathname === "/test/courses" && !location.hash && Number(document.body.innerText.match(/Курсів:\\s*([1-9][0-9]*)/)?.[1] || 0)',
         );
-      const count = await until(courseCount, "Private link did not open real Moodle courses");
+      let count;
+      try {
+        count = await until(courseCount, "Private link did not open real Moodle courses");
+      } catch (error) {
+        const state = await evaluate(
+          '({ path: location.pathname, hasFragment: !!location.hash, ready: document.readyState, hasLoginButton: !!document.querySelector(".moodle-test-login-button"), hasAlert: !!document.querySelector("[role=alert]"), hasCoursePage: !!document.querySelector(".test-courses-panel"), scriptCount: document.scripts.length })',
+        ).catch(() => null);
+        const requests = Array.from(output.slice(browserLogStart).matchAll(/^(GET|POST) ([^ ]+) (\d{3})/gm))
+          .map((match) => ({ method: match[1], path: match[2].split("?")[0], status: match[3] }));
+        console.info("Browser diagnostic:", JSON.stringify({ state, requests }));
+        throw error;
+      }
       assert.ok(count > 0);
       assert.equal(await evaluate('document.cookie.includes("__nora_test_")'), false);
       await evaluate('document.querySelector(".test-courses-exit").click()');
