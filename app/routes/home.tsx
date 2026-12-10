@@ -72,7 +72,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
     if (!loaderData.testAccessEnabled) return;
     const form = document.createElement("form");
     form.method = "POST";
-    form.action = "/";
+    form.action = "/?index";
     const field = document.createElement("input");
     field.type = "hidden";
     field.name = "invite";
@@ -178,7 +178,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
                 </svg>
               </button>
             </div>
-            <form className="moodle-test-login-option" action="/" method="post">
+            <form className="moodle-test-login-option" action="/?index" method="post">
               <input type="hidden" name="intent" value="login" />
               <button
                 type="submit"

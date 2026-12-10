@@ -129,7 +129,7 @@ test("public QA has no Basic challenge and rejects missing or invalid invitation
   assert.ok(body.includes('class="btn moodle-test-login-button" disabled=""'));
   assert.ok(!body.includes(invite));
   for (const value of ["", "b".repeat(43)]) {
-    const response = await fetch(baseUrl + "/", {
+    const response = await fetch(baseUrl + "/?index", {
       method: "POST",
       headers: { Origin: baseUrl },
       body: new URLSearchParams({ invite: value }),
@@ -160,7 +160,7 @@ test(
       }
       return body;
     };
-    const signedIn = await fetch(baseUrl + "/", {
+    const signedIn = await fetch(baseUrl + "/?index", {
       method: "POST",
       headers: { Origin: baseUrl },
       body: new URLSearchParams({ invite }),
@@ -209,7 +209,7 @@ test(
       200,
     );
     assert.ok(home.includes('class="btn moodle-test-login-button">'));
-    const reentry = await fetch(baseUrl + "/", {
+    const reentry = await fetch(baseUrl + "/?index", {
       method: "POST",
       headers: { Origin: baseUrl, Cookie: grant },
       body: new URLSearchParams({ intent: "login" }),

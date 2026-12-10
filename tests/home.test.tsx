@@ -33,7 +33,7 @@ describe("Moodle login page", () => {
     expect(html).toContain("nora-mark");
     expect(html).toContain("auth-lava");
     expect(html).toContain('<button type="button" class="btn moodle-option-button" disabled=""');
-    expect(html).toContain('action="/"');
+    expect(html).toContain('action="/?index"');
     expect(html).not.toContain("https://e-learning.lnu.edu.ua/login/index.php");
     expect(html).toContain('<button type="submit" class="btn moodle-test-login-button">');
     expect(html).toContain("Тестова авторизація");
