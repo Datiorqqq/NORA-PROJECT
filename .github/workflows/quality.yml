@@ -20,7 +20,14 @@ jobs:
       - name: ESLint
         run: npm run lint
       - name: Prettier
-        run: npm run format:check
+        run: |
+          if ! npm run format:check; then
+            for file in app/.server/test-moodle-access.ts app/routes/test-login.ts app/routes/home.tsx tests/test-moodle-access.test.ts tests/session-security-http.mjs; do
+              node_modules/.bin/prettier "$file" > /tmp/nora-formatted
+              diff -u "$file" /tmp/nora-formatted || true
+            done
+            exit 1
+          fi
       - name: Typecheck
         run: npm run typecheck
       - name: Unit tests
@@ -30,7 +37,7 @@ jobs:
       - name: Session security HTTP regression
         run: node --test tests/session-security-http.mjs
       - name: Live test Moodle token and courses
-        if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/48-test-token-courses'
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/51-qa-one-click'
         env:
           NORA_MOODLE_LIVE: "1"
           MOODLE_TOKEN: ${{ secrets.MOODLE_TOKEN }}

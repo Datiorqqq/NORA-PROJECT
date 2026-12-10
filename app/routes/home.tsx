@@ -136,8 +136,8 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             </form>
             <p className="auth-placeholder-note" role="note">
               {tr(
-                "Use the issued test login and password if your browser asks. The Moodle token stays on the server. Regular sign-in is unavailable until SSO integration.",
-                "Якщо браузер запитає, використайте видані тестові логін і пароль. Токен Moodle залишається на сервері. Основний вхід недоступний до інтеграції SSO.",
+                "Use your private test access link to enter without credentials. The Moodle token stays on the server. Regular sign-in is unavailable until SSO integration.",
+                "Відкрийте приватне посилання тестового доступу для входу без введення даних. Токен Moodle залишається на сервері. Основний вхід недоступний до інтеграції SSO.",
               )}
             </p>
             {!loaderData.testAccessEnabled && (

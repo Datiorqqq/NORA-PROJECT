@@ -21,12 +21,6 @@ export class TestAccessError extends Error {
   }
 }
 
-export class TestLoginRequired extends TestAccessError {
-  constructor() {
-    super(401);
-  }
-}
-
 async function boundedText(body: ReadableStream<Uint8Array> | null, limit: number) {
   if (!body) return "";
   const reader = body.getReader();
@@ -125,16 +119,16 @@ export function createTestMoodleAccess({
   secret,
   secure,
   token,
-  loginName,
-  password,
+  inviteHash,
+  inviteExpiresAt,
   now = Date.now,
   fetcher = fetch,
 }: {
   secret: string;
   secure: boolean;
   token: string;
-  loginName: string;
-  password: string;
+  inviteHash: string;
+  inviteExpiresAt: number;
   now?: () => number;
   fetcher?: typeof fetch;
 }) {
@@ -148,7 +142,7 @@ export function createTestMoodleAccess({
     secrets: [secret],
   });
   const digest = (value: string) => createHash("sha256").update(value).digest();
-  const expected = digest(Buffer.from(loginName + ":" + password, "utf8").toString("base64"));
+  const expected = Buffer.from(inviteHash, "hex");
   let activeRequests = 0;
   let windowStart = 0;
   let loginAttempts = 0;
@@ -203,21 +197,37 @@ export function createTestMoodleAccess({
     throw new TestAccessError(400);
   }
 
+  async function hasSession(request: Request) {
+    prune();
+    const id = await sessionId(request);
+    return !!id && sessions.has(id);
+  }
+
   async function login(request: Request) {
-    if (request.method !== "GET") throw new TestAccessError(405);
+    requirePost(request);
     if (request.headers.get("Sec-Fetch-Site") === "cross-site") {
       throw new TestAccessError(403);
     }
-    const authorization = request.headers.get("Authorization");
-    if (!authorization) throw new TestLoginRequired();
+    if (
+      request.headers.get("Content-Type")?.split(";")[0] !== "application/x-www-form-urlencoded"
+    ) {
+      throw new TestAccessError(415);
+    }
+    const form = new URLSearchParams(await boundedText(request.body, 2048));
+    const invite = form.get("invite");
+    if (now() >= inviteExpiresAt || expected.length !== 32) throw new TestAccessError(401);
     if (now() - windowStart >= 60_000) {
       windowStart = now();
       loginAttempts = 0;
     }
     if (++loginAttempts > 30) throw new TestAccessError(429);
-    const match = /^Basic ([A-Za-z0-9+/=]+)$/i.exec(authorization);
-    if (authorization.length > 4096 || !match || !timingSafeEqual(expected, digest(match[1]))) {
-      throw new TestLoginRequired();
+    if (
+      form.size !== 1 ||
+      !invite ||
+      !/^[A-Za-z0-9_-]{43}$/.test(invite) ||
+      !timingSafeEqual(expected, digest(invite))
+    ) {
+      throw new TestAccessError(401);
     }
     const previous = await sessionId(request);
     return limited(async () => {
@@ -227,7 +237,8 @@ export function createTestMoodleAccess({
       prune();
       if (previous) sessions.delete(previous);
       if (sessions.size >= MAX_SESSIONS) throw new TestAccessError(429);
-      sessions.set(id, { userId, expiresAt: now() + SESSION_MS });
+      if (now() >= inviteExpiresAt) throw new TestAccessError(401);
+      sessions.set(id, { userId, expiresAt: Math.min(now() + SESSION_MS, inviteExpiresAt) });
       return { location: "/test/courses", cookie: serialized };
     });
   }
@@ -254,28 +265,31 @@ export function createTestMoodleAccess({
     }
   }
 
-  return { login, post, load };
+  return { login, hasSession, post, load };
 }
 
-// The browser authenticates the QA visitor separately; the Moodle token never leaves the server.
+// The invitation is a separate expiring QA capability, never a Moodle credential.
+function invitation() {
+  const match = /^([a-f0-9]{64}):(\d{13})$/.exec(process.env.NORA_QA_INVITE ?? "");
+  if (!match) return null;
+  const expiresAt = Number(match[2]);
+  return expiresAt > Date.now() ? { hash: match[1], expiresAt } : null;
+}
+
 export function isTestMoodleConfigured() {
   const token = process.env.MOODLE_TOKEN?.trim();
-  const login = process.env.MOODLE_TEST_LOGIN?.trim();
-  const password = process.env.MOODLE_TEST_PASSWORD;
-  return !!token && token.length <= 1024 && !!login && !login.includes(":") && !!password;
+  return !!token && token.length <= 1024 && invitation() !== null;
 }
 
 let runtime: ReturnType<typeof createTestMoodleAccess> | undefined;
 export function getTestMoodleAccess() {
-  if (!isTestMoodleConfigured()) throw new TestAccessError(503);
   const token = process.env.MOODLE_TOKEN?.trim();
-  const loginName = process.env.MOODLE_TEST_LOGIN?.trim();
-  const password = process.env.MOODLE_TEST_PASSWORD;
-  if (!token || !loginName || !password) throw new TestAccessError(503);
+  const invite = invitation();
+  if (!token || token.length > 1024 || !invite) throw new TestAccessError(503);
   runtime ??= createTestMoodleAccess({
     token,
-    loginName,
-    password,
+    inviteHash: invite.hash,
+    inviteExpiresAt: invite.expiresAt,
     secret: getRequiredServerEnv("SESSION_SECRET"),
     secure: process.env.NODE_ENV === "production",
   });
