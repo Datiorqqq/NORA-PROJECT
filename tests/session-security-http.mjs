@@ -324,8 +324,11 @@ test(
         const state = await evaluate(
           '({ path: location.pathname, hasFragment: !!location.hash, ready: document.readyState, hasLoginButton: !!document.querySelector(".moodle-test-login-button"), hasAlert: !!document.querySelector("[role=alert]"), hasCoursePage: !!document.querySelector(".test-courses-panel"), scriptCount: document.scripts.length })',
         ).catch(() => null);
-        const requests = Array.from(output.slice(browserLogStart).matchAll(/^(GET|POST) ([^ ]+) (\d{3})/gm))
-          .map((match) => ({ method: match[1], path: match[2].split("?")[0], status: match[3] }));
+        const browserOutput = output.slice(browserLogStart);
+        const requests = [];
+        for (const match of browserOutput.matchAll(/^(GET|POST) ([^ ]+) (\d{3})/gm)) {
+          requests.push([match[1], match[2].split("?")[0], match[3]]);
+        }
         console.info("Browser diagnostic:", JSON.stringify({ state, requests }));
         throw error;
       }
