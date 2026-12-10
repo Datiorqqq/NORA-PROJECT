@@ -125,8 +125,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
                 </svg>
               </button>
             </div>
-            <form className="moodle-test-login-option" action="/test/courses" method="post">
-              <input type="hidden" name="intent" value="login" />
+            <form className="moodle-test-login-option" action="/test/login" method="get">
               <button
                 type="submit"
                 className="btn moodle-test-login-button"
@@ -137,8 +136,8 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             </form>
             <p className="auth-placeholder-note" role="note">
               {tr(
-                "Test access uses the configured server token. Test access is read-only. Regular sign-in is unavailable until SSO integration.",
-                "Тестовий вхід використовує налаштований серверний токен. Тестовий доступ лише для читання. Основний вхід недоступний до інтеграції SSO.",
+                "Use the issued test login and password if your browser asks. The Moodle token stays on the server. Regular sign-in is unavailable until SSO integration.",
+                "Якщо браузер запитає, використайте видані тестові логін і пароль. Токен Moodle залишається на сервері. Основний вхід недоступний до інтеграції SSO.",
               )}
             </p>
             {!loaderData.testAccessEnabled && (

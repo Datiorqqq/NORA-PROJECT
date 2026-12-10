@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createCookie } from "react-router";
 import { getRequiredServerEnv } from "./env";
 
@@ -18,6 +18,12 @@ type Session = { userId: number; expiresAt: number };
 export class TestAccessError extends Error {
   constructor(public status: 400 | 401 | 403 | 405 | 413 | 415 | 429 | 502 | 503) {
     super("Test Moodle access failed");
+  }
+}
+
+export class TestLoginRequired extends TestAccessError {
+  constructor() {
+    super(401);
   }
 }
 
@@ -119,12 +125,16 @@ export function createTestMoodleAccess({
   secret,
   secure,
   token,
+  loginName,
+  password,
   now = Date.now,
   fetcher = fetch,
 }: {
   secret: string;
   secure: boolean;
   token: string;
+  loginName: string;
+  password: string;
   now?: () => number;
   fetcher?: typeof fetch;
 }) {
@@ -133,10 +143,12 @@ export function createTestMoodleAccess({
     httpOnly: true,
     secure,
     sameSite: "strict",
-    path: "/test/courses",
+    path: "/test",
     maxAge: SESSION_MS / 1000,
     secrets: [secret],
   });
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  const expected = digest(Buffer.from(loginName + ":" + password, "utf8").toString("base64"));
   let activeRequests = 0;
   let windowStart = 0;
   let loginAttempts = 0;
@@ -161,7 +173,7 @@ export function createTestMoodleAccess({
     const origin = request.headers.get("Origin");
     if (
       !origin ||
-      (!ORIGINS.includes(origin) && (secure || origin !== new URL(request.url).origin))
+      (!ORIGINS.includes(origin) && origin !== new URL(request.url).origin)
     ) {
       throw new TestAccessError(403);
     }
@@ -191,14 +203,26 @@ export function createTestMoodleAccess({
       if (previous) sessions.delete(previous);
       return { location: "/", cookie: await cookie.serialize("", { maxAge: 0 }) };
     }
-    if (form.size !== 1 || form.get("intent") !== "login") {
-      throw new TestAccessError(400);
+    throw new TestAccessError(400);
+  }
+
+  async function login(request: Request) {
+    if (request.method !== "GET") throw new TestAccessError(405);
+    if (request.headers.get("Sec-Fetch-Site") === "cross-site") {
+      throw new TestAccessError(403);
     }
+    const authorization = request.headers.get("Authorization");
+    if (!authorization) throw new TestLoginRequired();
     if (now() - windowStart >= 60_000) {
       windowStart = now();
       loginAttempts = 0;
     }
     if (++loginAttempts > 30) throw new TestAccessError(429);
+    const match = /^Basic ([A-Za-z0-9+/=]+)$/i.exec(authorization);
+    if (authorization.length > 4096 || !match || !timingSafeEqual(expected, digest(match[1]))) {
+      throw new TestLoginRequired();
+    }
+    const previous = await sessionId(request);
     return limited(async () => {
       const userId = await identity(token, fetcher);
       const id = randomBytes(32).toString("base64url");
@@ -233,23 +257,28 @@ export function createTestMoodleAccess({
     }
   }
 
-  return { post, load };
+  return { login, post, load };
 }
 
-// Shared test-account access is only permitted behind verified private QA access.
-// This flag is a deployment prerequisite, not a substitute for edge authentication.
+// The browser authenticates the QA visitor separately; the Moodle token never leaves the server.
 export function isTestMoodleConfigured() {
   const token = process.env.MOODLE_TOKEN?.trim();
-  return process.env.NORA_QA_PRIVATE_ACCESS === "1" && !!token && token.length <= 1024;
+  const login = process.env.MOODLE_TEST_LOGIN?.trim();
+  const password = process.env.MOODLE_TEST_PASSWORD;
+  return !!token && token.length <= 1024 && !!login && !login.includes(":") && !!password;
 }
 
 let runtime: ReturnType<typeof createTestMoodleAccess> | undefined;
 export function getTestMoodleAccess() {
   if (!isTestMoodleConfigured()) throw new TestAccessError(503);
   const token = process.env.MOODLE_TOKEN?.trim();
-  if (!token) throw new TestAccessError(503);
+  const loginName = process.env.MOODLE_TEST_LOGIN?.trim();
+  const password = process.env.MOODLE_TEST_PASSWORD;
+  if (!token || !loginName || !password) throw new TestAccessError(503);
   runtime ??= createTestMoodleAccess({
     token,
+    loginName,
+    password,
     secret: getRequiredServerEnv("SESSION_SECRET"),
     secure: process.env.NODE_ENV === "production",
   });

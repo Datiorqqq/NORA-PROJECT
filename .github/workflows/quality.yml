@@ -20,7 +20,14 @@ jobs:
       - name: ESLint
         run: npm run lint
       - name: Prettier
-        run: npm run format:check
+        run: |
+          if ! npm run format:check; then
+            for file in app/.server/test-moodle-access.ts app/routes/test-login.ts app/routes/home.tsx tests/test-moodle-access.test.ts tests/home.test.tsx tests/session-security-http.mjs react-router.config.ts; do
+              node_modules/.bin/prettier "$file" > /tmp/nora-formatted
+              diff -u "$file" /tmp/nora-formatted || true
+            done
+            exit 1
+          fi
       - name: Typecheck
         run: npm run typecheck
       - name: Unit tests
@@ -29,17 +36,6 @@ jobs:
         run: npm run build
       - name: Session security HTTP regression
         run: node --test tests/session-security-http.mjs
-      - name: Check existing Railway secret-sync authorization
-        if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/48-test-token-courses'
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
-        run: |
-          if [ -n "$RAILWAY_TOKEN" ] || [ -n "$RAILWAY_API_TOKEN" ]; then
-            echo "Railway CI authorization present"
-          else
-            echo "Railway CI authorization missing"
-          fi
       - name: Live test Moodle token and courses
         if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/48-test-token-courses'
         env:

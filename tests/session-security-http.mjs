@@ -8,6 +8,9 @@ const baseUrl = "http://127.0.0.1:41237";
 const secret = "nora-test-session-secret-not-for-deployment";
 const token = "nora-test-moodle-token-not-for-deployment";
 const identity = "nora-test-unverified-student";
+const qaLogin = "qa-fixture-user";
+const qaPassword = "qa-fixture-password-not-for-deploy";
+const authorization = "Basic " + Buffer.from(qaLogin + ":" + qaPassword).toString("base64");
 let server;
 let output = "";
 
@@ -24,7 +27,8 @@ before(async () => {
       PORT: "41237",
       SESSION_SECRET: secret,
       MOODLE_TOKEN: process.env.NORA_MOODLE_LIVE === "1" ? process.env.MOODLE_TOKEN : token,
-      NORA_QA_PRIVATE_ACCESS: process.env.NORA_MOODLE_LIVE === "1" ? "1" : "0",
+      MOODLE_TEST_LOGIN: qaLogin,
+      MOODLE_TEST_PASSWORD: qaPassword,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -51,7 +55,7 @@ after(async () => {
       server.kill();
     });
   }
-  for (const value of [secret, token, identity]) {
+  for (const value of [secret, token, identity, qaPassword, authorization]) {
     assert.ok(!output.includes(value), "Private test value leaked into server logs");
   }
 });
@@ -63,7 +67,7 @@ async function check(path, options, status, expectedBody) {
   });
   assert.equal(response.status, status);
   const body = await response.text();
-  for (const value of [secret, token, identity]) {
+  for (const value of [secret, token, identity, qaPassword, authorization]) {
     assert.ok(!body.includes(value), "Private test value leaked into HTTP response");
     assert.ok(
       !JSON.stringify([...response.headers]).includes(value),
@@ -112,7 +116,18 @@ test("public HTML does not disclose test credentials", async () => {
   await check("/", {}, 200);
 });
 
-// CI passes the GitHub secret only to the loopback server environment. The browser POST contains no token.
+test("public QA refuses anonymous and wrong credentials even with a configured token", async () => {
+  for (const headers of [{}, { Authorization: "Basic d3Jvbmc6d3Jvbmc=" }]) {
+    const response = await fetch(baseUrl + "/test/login", { headers, redirect: "manual" });
+    assert.equal(response.status, 401);
+    assert.ok(response.headers.get("WWW-Authenticate")?.startsWith("Basic"));
+    assert.equal(response.headers.get("Set-Cookie"), null);
+    assert.ok(response.headers.get("Cache-Control")?.includes("no-store"));
+    assert.ok(!(await response.text()).includes(qaPassword));
+  }
+  await check("/test/courses", {}, 401);
+});
+
 test(
   "real test Moodle token authorizes courses only within the isolated test session",
   { skip: process.env.NORA_MOODLE_LIVE !== "1" },
@@ -120,35 +135,24 @@ test(
     const liveToken = process.env.MOODLE_TOKEN;
     assert.ok(liveToken, "Missing Moodle CI secret");
     const path = "/test/courses";
-    const origin = "https://nora.qdip.ai";
-    const post = (body, cookie) =>
-      fetch(baseUrl + path, {
-        method: "POST",
-        headers: {
-          Host: new URL(origin).host,
-          "X-Forwarded-Host": new URL(origin).host,
-          "X-Forwarded-Proto": "https",
-          Origin: origin,
-          ...(cookie ? { Cookie: cookie } : {}),
-        },
-        body: new URLSearchParams(body),
-        redirect: "manual",
-        signal: AbortSignal.timeout(20000),
-      });
     const checkPrivate = async (response, expectedStatus) => {
       assert.equal(response.status, expectedStatus);
       assert.ok(response.headers.get("Cache-Control")?.includes("no-store"));
       assert.ok(!JSON.stringify([...response.headers]).includes(liveToken));
       const body = await response.text();
-      assert.ok(!body.includes(liveToken), "Moodle credential leaked");
+      for (const value of [liveToken, qaPassword, authorization]) {
+        assert.ok(!body.includes(value), "Private credential leaked");
+      }
       return body;
     };
-
-    await checkPrivate(await fetch(baseUrl + path), 401);
-    const login = await post({ intent: "login" });
-    await checkPrivate(login, 303);
-    assert.equal(login.headers.get("Location"), path);
-    const setCookie = login.headers.get("Set-Cookie");
+    const signedIn = await fetch(baseUrl + "/test/login", {
+      headers: { Authorization: authorization },
+      redirect: "manual",
+      signal: AbortSignal.timeout(20000),
+    });
+    await checkPrivate(signedIn, 303);
+    assert.equal(signedIn.headers.get("Location"), path);
+    const setCookie = signedIn.headers.get("Set-Cookie");
     assert.ok(setCookie?.startsWith("__nora_test_session="));
     assert.ok(setCookie.includes("HttpOnly"));
     assert.ok(setCookie.includes("Secure"));
@@ -168,26 +172,16 @@ test(
       await fetch(baseUrl + "/api/session-check", { method: "POST", headers: { Cookie: cookie } }),
       401,
     );
-    await checkPrivate(await post({ intent: "logout" }, cookie), 303);
+    await checkPrivate(
+      await fetch(baseUrl + path, {
+        method: "POST",
+        headers: { Origin: baseUrl, Cookie: cookie },
+        body: new URLSearchParams({ intent: "logout" }),
+        redirect: "manual",
+      }),
+      303,
+    );
     await checkPrivate(await fetch(baseUrl + path, { headers: { Cookie: cookie } }), 401);
     assert.ok(!output.includes(liveToken), "Moodle credential leaked into server log");
-  },
-);
-
-test(
-  "public QA deployment fails closed even when a test token is present",
-  {
-    skip: process.env.NORA_MOODLE_LIVE === "1",
-  },
-  async () => {
-    const response = await fetch(baseUrl + "/test/courses", {
-      method: "POST",
-      headers: { Origin: baseUrl },
-      body: new URLSearchParams({ intent: "login" }),
-      redirect: "manual",
-    });
-    assert.equal(response.status, 503);
-    assert.equal(response.headers.get("Set-Cookie"), null);
-    assert.ok(!(await response.text()).includes(token));
   },
 );
