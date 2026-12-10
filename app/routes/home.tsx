@@ -1,6 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { data } from "react-router";
 import type { Route } from "./+types/home";
-import { isTestMoodleConfigured } from "../.server/test-moodle-access";
+import {
+  getTestMoodleAccess,
+  isTestMoodleConfigured,
+  TestAccessError,
+  testLoginResponse,
+  testPrivateHeaders,
+} from "../.server/test-moodle-access";
 import "./moodle-login.css";
 
 function NoraLogo() {
@@ -24,11 +31,57 @@ export function meta() {
   return [{ title: "Вхід у Moodle — Nora" }];
 }
 
-export function loader() {
-  return { service: "Nora", status: "foundation", testAccessEnabled: isTestMoodleConfigured() };
+export const headers = () => testPrivateHeaders;
+
+export async function loader({ request }: Route.LoaderArgs) {
+  const testAccessEnabled = isTestMoodleConfigured();
+  let testAccessGranted = false;
+  if (testAccessEnabled) {
+    try {
+      testAccessGranted = await getTestMoodleAccess().hasGrant(request);
+    } catch {
+      // Invalid server configuration must not enable an anonymous test account.
+    }
+  }
+  return { service: "Nora", status: "foundation", testAccessEnabled, testAccessGranted };
 }
 
-export default function Home({ loaderData }: Route.ComponentProps) {
+export async function action({ request }: Route.ActionArgs) {
+  try {
+    return testLoginResponse(await getTestMoodleAccess().login(request));
+  } catch (error) {
+    return data(
+      { testError: true },
+      {
+        status: error instanceof TestAccessError ? error.status : 503,
+        headers: testPrivateHeaders,
+      },
+    );
+  }
+}
+
+export default function Home({ loaderData, actionData }: Route.ComponentProps) {
+  useEffect(() => {
+    const invite = window.location.hash.slice(1);
+    if (!invite || !/^[A-Za-z0-9_-]{43}$/.test(invite)) return;
+    window.history.replaceState(
+      window.history.state,
+      "",
+      window.location.pathname + window.location.search,
+    );
+    if (!loaderData.testAccessEnabled) return;
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = "/?index";
+    const field = document.createElement("input");
+    field.type = "hidden";
+    field.name = "invite";
+    field.value = invite;
+    form.append(field);
+    document.body.append(form);
+    form.submit();
+  }, [loaderData.testAccessEnabled]);
+
   const [language, setLanguage] = useState<"uk" | "en">("uk");
   const [darkMode, setDarkMode] = useState(false);
   const tr = (en: string, uk: string) => (language === "uk" ? uk : en);
@@ -125,21 +178,35 @@ export default function Home({ loaderData }: Route.ComponentProps) {
                 </svg>
               </button>
             </div>
-            <form className="moodle-test-login-option" action="/test/login" method="get">
+            <form className="moodle-test-login-option" action="/?index" method="post">
+              <input type="hidden" name="intent" value="login" />
               <button
                 type="submit"
                 className="btn moodle-test-login-button"
-                disabled={!loaderData.testAccessEnabled}
+                disabled={!loaderData.testAccessGranted}
               >
                 {tr("Test sign-in", "Тестова авторизація")}
               </button>
             </form>
             <p className="auth-placeholder-note" role="note">
               {tr(
-                "Use your private test access link to enter without credentials. The Moodle token stays on the server. Regular sign-in is unavailable until SSO integration.",
-                "Відкрийте приватне посилання тестового доступу для входу без введення даних. Токен Moodle залишається на сервері. Основний вхід недоступний до інтеграції SSO.",
+                "Test sign-in uses the server Moodle token. Regular sign-in is unavailable until SSO integration.",
+                "Тестовий вхід використовує серверний токен Moodle. Основний вхід недоступний до інтеграції SSO.",
               )}
             </p>
+            {actionData?.testError && (
+              <p className="auth-placeholder-note" role="alert">
+                {tr("Test sign-in failed.", "Не вдалося виконати тестовий вхід.")}
+              </p>
+            )}
+            {loaderData.testAccessEnabled && !loaderData.testAccessGranted && (
+              <p className="auth-placeholder-note" role="status">
+                {tr(
+                  "Open your private access link once.",
+                  "Один раз відкрийте приватне посилання доступу.",
+                )}
+              </p>
+            )}
             {!loaderData.testAccessEnabled && (
               <p className="auth-placeholder-note" role="status">
                 {tr(

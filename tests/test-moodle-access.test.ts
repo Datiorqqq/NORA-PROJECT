@@ -80,6 +80,10 @@ describe("isolated test Moodle session", () => {
     const b = await access.login(login());
     expect(a.location).toBe("/test/courses");
     expect(a.cookie).toContain("__nora_test_session=");
+    expect(a.grantCookie).toContain("__nora_test_grant=");
+    expect(a.grantCookie).toContain("HttpOnly");
+    expect(a.grantCookie).toContain("Secure");
+    expect(a.grantCookie).not.toContain(invite);
     expect(a.cookie).toContain("HttpOnly");
     expect(a.cookie).toContain("Secure");
     expect(a.cookie).toContain("SameSite=Strict");
@@ -88,6 +92,8 @@ describe("isolated test Moodle session", () => {
     }
     expect(b.cookie).not.toBe(a.cookie);
     expect(await access.hasSession(get(a.cookie))).toBe(true);
+    expect(await access.hasGrant(get(a.grantCookie!))).toBe(true);
+    expect(await access.hasGrant(get())).toBe(false);
     expect(await access.hasSession(get())).toBe(false);
     expect(await access.load(get(a.cookie))).toEqual([{ id: 1, title: "Course 1" }]);
     expect(await access.load(get(b.cookie))).toEqual([{ id: 1, title: "Course 1" }]);
@@ -124,6 +130,7 @@ describe("isolated test Moodle session", () => {
     const first = await access.login(login());
     await access.post(post({ intent: "logout" }, first.cookie));
     expect(await access.hasSession(get(first.cookie))).toBe(false);
+    expect(await access.hasGrant(get(first.grantCookie!))).toBe(true);
     await expect(access.load(get(first.cookie))).rejects.toMatchObject({ status: 401 });
     const second = await access.login(login());
     expire();
@@ -207,4 +214,30 @@ it("rejects expired invitations before Moodle access", async () => {
   });
   await expect(access.login(login())).rejects.toMatchObject({ status: 401 });
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("permits one-click reentry only for a previously enrolled browser, even after session expiry", async () => {
+  const { access, expire, fetcher } = setup();
+  const attempt = (cookie?: string) =>
+    new Request(origin + "/", {
+      method: "POST",
+      headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}) },
+      body: new URLSearchParams({ intent: "login" }),
+    });
+  await expect(access.login(attempt())).rejects.toMatchObject({ status: 401 });
+  await expect(access.login(attempt("__nora_test_grant=forged"))).rejects.toMatchObject({
+    status: 401,
+  });
+  expect(fetcher).not.toHaveBeenCalled();
+  const initial = await access.login(login());
+  if (!initial.grantCookie) throw new Error("Missing QA grant");
+  expire();
+  await expect(access.load(get(initial.cookie))).rejects.toMatchObject({ status: 401 });
+  const next = await access.login(attempt(initial.grantCookie));
+  expect(next.grantCookie).toBeNull();
+  expect(await access.load(get(next.cookie))).toEqual([{ id: 1, title: "Course 1" }]);
+  expire();
+  expire();
+  expire();
+  await expect(access.login(attempt(initial.grantCookie))).rejects.toMatchObject({ status: 401 });
 });

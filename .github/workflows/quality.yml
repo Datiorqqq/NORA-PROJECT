@@ -30,7 +30,7 @@ jobs:
       - name: Session security HTTP regression
         run: node --test tests/session-security-http.mjs
       - name: Live test Moodle token and courses
-        if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/51-qa-one-click'
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/53-qa-entry'
         env:
           NORA_MOODLE_LIVE: "1"
           MOODLE_TOKEN: ${{ secrets.MOODLE_TOKEN }}

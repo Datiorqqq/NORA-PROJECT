@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
 import { createCookieSessionStorage } from "react-router";
@@ -116,16 +119,18 @@ test("public HTML does not disclose test credentials", async () => {
 });
 
 test("public QA has no Basic challenge and rejects missing or invalid invitations", async () => {
-  const page = await fetch(baseUrl + "/test/login");
+  const old = await fetch(baseUrl + "/test/login", { redirect: "manual" });
+  assert.equal(old.status, 303);
+  assert.equal(old.headers.get("Location"), "/");
+  const page = await fetch(baseUrl + "/");
   assert.equal(page.status, 200);
   assert.equal(page.headers.get("WWW-Authenticate"), null);
-  assert.ok(page.headers.get("Content-Security-Policy")?.includes("form-action 'self'"));
+  assert.equal(page.headers.get("Referrer-Policy"), "same-origin");
   const body = await page.text();
-  assert.ok(body.includes("location.hash"));
-  assert.ok(body.includes("history.replaceState"));
+  assert.ok(body.includes('class="btn moodle-test-login-button" disabled=""'));
   assert.ok(!body.includes(invite));
   for (const value of ["", "b".repeat(43)]) {
-    const response = await fetch(baseUrl + "/test/login", {
+    const response = await fetch(baseUrl + "/?index", {
       method: "POST",
       headers: { Origin: baseUrl },
       body: new URLSearchParams({ invite: value }),
@@ -156,7 +161,7 @@ test(
       }
       return body;
     };
-    const signedIn = await fetch(baseUrl + "/test/login", {
+    const signedIn = await fetch(baseUrl + "/?index", {
       method: "POST",
       headers: { Origin: baseUrl },
       body: new URLSearchParams({ invite }),
@@ -165,8 +170,11 @@ test(
     });
     await checkPrivate(signedIn, 303);
     assert.equal(signedIn.headers.get("Location"), path);
-    const setCookie = signedIn.headers.get("Set-Cookie");
-    assert.ok(setCookie?.startsWith("__nora_test_session="));
+    const cookies = signedIn.headers.getSetCookie();
+    const setCookie = cookies.find((value) => value.startsWith("__nora_test_session="));
+    const grantCookie = cookies.find((value) => value.startsWith("__nora_test_grant="));
+    assert.ok(setCookie);
+    assert.ok(grantCookie?.includes("HttpOnly"));
     assert.ok(setCookie.includes("HttpOnly"));
     assert.ok(setCookie.includes("Secure"));
     assert.equal(signedIn.headers.get("WWW-Authenticate"), null);
@@ -196,6 +204,149 @@ test(
       303,
     );
     await checkPrivate(await fetch(baseUrl + path, { headers: { Cookie: cookie } }), 401);
+    const grant = grantCookie.split(";")[0];
+    const home = await checkPrivate(
+      await fetch(baseUrl + "/", { headers: { Cookie: grant } }),
+      200,
+    );
+    assert.ok(home.includes('class="btn moodle-test-login-button">'));
+    const reentry = await fetch(baseUrl + "/?index", {
+      method: "POST",
+      headers: { Origin: baseUrl, Cookie: grant },
+      body: new URLSearchParams({ intent: "login" }),
+      redirect: "manual",
+    });
+    await checkPrivate(reentry, 303);
     assert.ok(!output.includes(liveToken), "Moodle credential leaked into server log");
+  },
+);
+
+async function until(probe, message) {
+  const end = Date.now() + 25000;
+  while (Date.now() < end) {
+    try {
+      const value = await probe();
+      if (value) return value;
+    } catch {
+      // Navigation can temporarily destroy the browser execution context.
+    }
+    await delay(200);
+  }
+  throw new Error(message);
+}
+
+async function withChrome(callback) {
+  const profile = await mkdtemp(join(tmpdir(), "nora-qa-"));
+  const chrome = spawn(
+    process.env.CHROME_BIN || "google-chrome",
+    [
+      "--headless=new",
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--no-first-run",
+      "--remote-debugging-port=0",
+      "--user-data-dir=" + profile,
+      "about:blank",
+    ],
+    { stdio: "ignore" },
+  );
+  let failed = false;
+  chrome.on("error", () => (failed = true));
+  let socket;
+  try {
+    const target = await until(async () => {
+      if (failed || chrome.exitCode !== null) return false;
+      const port = (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n")[0];
+      const pages = await (await fetch("http://127.0.0.1:" + port + "/json/list")).json();
+      return pages.find((page) => page.type === "page")?.webSocketDebuggerUrl;
+    }, "Chrome CDP did not become available");
+    socket = new WebSocket(target);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener("open", resolve, { once: true });
+      socket.addEventListener("error", () => reject(new Error("Chrome CDP connection failed")), {
+        once: true,
+      });
+    });
+    let sequence = 0;
+    const pending = new Map();
+    socket.addEventListener("message", (event) => {
+      const message = JSON.parse(event.data);
+      const entry = pending.get(message.id);
+      if (!entry) return;
+      pending.delete(message.id);
+      clearTimeout(entry.timeout);
+      if (message.error) entry.reject(new Error("Chrome CDP command failed"));
+      else entry.resolve(message.result);
+    });
+    function command(method, params = {}) {
+      return new Promise((resolve, reject) => {
+        const id = ++sequence;
+        const timeout = setTimeout(() => {
+          pending.delete(id);
+          reject(new Error("Chrome CDP command timed out"));
+        }, 5000);
+        pending.set(id, { resolve, reject, timeout });
+        socket.send(JSON.stringify({ id, method, params }));
+      });
+    }
+    async function evaluate(expression) {
+      const result = await command("Runtime.evaluate", { expression, returnByValue: true });
+      if (result.exceptionDetails) throw new Error("Browser evaluation failed");
+      return result.result.value;
+    }
+    await callback(command, evaluate);
+  } finally {
+    socket?.close();
+    if (!failed && chrome.exitCode === null) {
+      await new Promise((resolve) => {
+        chrome.once("exit", resolve);
+        chrome.kill();
+      });
+    }
+    await rm(profile, { recursive: true, force: true });
+  }
+}
+
+test(
+  "real browser opens the private link and then signs in again using the home button",
+  { skip: process.env.NORA_MOODLE_LIVE !== "1", timeout: 90000 },
+  async () => {
+    await withChrome(async (command, evaluate) => {
+      const browserLogStart = output.length;
+      await command("Page.navigate", { url: baseUrl + "/#" + invite });
+      const courseCount = () =>
+        evaluate(
+          'location.pathname === "/test/courses" && !location.hash && Number(document.body.innerText.match(/Курсів:\\s*([1-9][0-9]*)/)?.[1] || 0)',
+        );
+      let count;
+      try {
+        count = await until(courseCount, "Private link did not open real Moodle courses");
+      } catch (error) {
+        const state = await evaluate(
+          '({ path: location.pathname, hasFragment: !!location.hash, ready: document.readyState, hasLoginButton: !!document.querySelector(".moodle-test-login-button"), hasAlert: !!document.querySelector("[role=alert]"), hasCoursePage: !!document.querySelector(".test-courses-panel"), scriptCount: document.scripts.length })',
+        ).catch(() => null);
+        const browserOutput = output.slice(browserLogStart);
+        const requests = [];
+        for (const match of browserOutput.matchAll(/^(GET|POST) ([^ ]+) (\d{3})/gm)) {
+          requests.push([match[1], match[2].split("?")[0], match[3]]);
+        }
+        console.info("Browser diagnostic:", JSON.stringify({ state, requests }));
+        throw error;
+      }
+      assert.ok(count > 0);
+      assert.equal(await evaluate('document.cookie.includes("__nora_test_")'), false);
+      await evaluate('document.querySelector(".test-courses-exit").click()');
+      await until(
+        () =>
+          evaluate(
+            'location.pathname === "/" && document.querySelector(".moodle-test-login-button")?.disabled === false',
+          ),
+        "Previously enrolled browser does not have an enabled home button",
+      );
+      await evaluate('document.querySelector(".moodle-test-login-button").click()');
+      const reentry = await until(courseCount, "Home button did not reopen real Moodle courses");
+      assert.equal(reentry, count);
+      console.info("Browser private link and home-button reentry: PASS; courses:", count);
+    });
   },
 );
