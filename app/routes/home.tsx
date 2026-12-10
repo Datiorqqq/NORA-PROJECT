@@ -1,7 +1,7 @@
 import { useState } from "react";
+import type { Route } from "./+types/home";
+import { isTestMoodleConfigured } from "../.server/test-moodle-access";
 import "./moodle-login.css";
-
-const MOODLE_TEST_LOGIN_URL = "https://e-test.lnu.edu.ua/login/index.php";
 
 function NoraLogo() {
   return (
@@ -25,10 +25,10 @@ export function meta() {
 }
 
 export function loader() {
-  return { service: "Nora", status: "foundation" };
+  return { service: "Nora", status: "foundation", testAccessEnabled: isTestMoodleConfigured() };
 }
 
-export default function Home() {
+export default function Home({ loaderData }: Route.ComponentProps) {
   const [language, setLanguage] = useState<"uk" | "en">("uk");
   const [darkMode, setDarkMode] = useState(false);
   const tr = (en: string, uk: string) => (language === "uk" ? uk : en);
@@ -125,23 +125,29 @@ export default function Home() {
                 </svg>
               </button>
             </div>
-            <form
-              className="moodle-test-login-option"
-              action={MOODLE_TEST_LOGIN_URL}
-              method="get"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <button type="submit" className="btn moodle-test-login-button">
+            <form className="moodle-test-login-option" action="/test/login" method="get">
+              <button
+                type="submit"
+                className="btn moodle-test-login-button"
+                disabled={!loaderData.testAccessEnabled}
+              >
                 {tr("Test sign-in", "Тестова авторизація")}
               </button>
             </form>
             <p className="auth-placeholder-note" role="note">
               {tr(
-                "Test sign-in opens the university test Moodle. It does not create a Nora session. Regular sign-in will be enabled after SSO integration.",
-                "Тестова авторизація відкриває тестовий Moodle університету. Сесію Nora цей крок не створює. Основний вхід стане доступним після інтеграції SSO.",
+                "Use the issued test login and password if your browser asks. The Moodle token stays on the server. Regular sign-in is unavailable until SSO integration.",
+                "Якщо браузер запитає, використайте видані тестові логін і пароль. Токен Moodle залишається на сервері. Основний вхід недоступний до інтеграції SSO.",
               )}
             </p>
+            {!loaderData.testAccessEnabled && (
+              <p className="auth-placeholder-note" role="status">
+                {tr(
+                  "Protected test access is not configured.",
+                  "Захищений тестовий доступ ще не налаштовано.",
+                )}
+              </p>
+            )}
             <p className="auth-support">
               {tr(
                 "Need help? Contact the university IT service desk.",
