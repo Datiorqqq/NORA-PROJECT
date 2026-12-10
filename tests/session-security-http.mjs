@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, test } from "node:test";
@@ -8,9 +9,8 @@ const baseUrl = "http://127.0.0.1:41237";
 const secret = "nora-test-session-secret-not-for-deployment";
 const token = "nora-test-moodle-token-not-for-deployment";
 const identity = "nora-test-unverified-student";
-const qaLogin = "qa-fixture-user";
-const qaPassword = "qa-fixture-password-not-for-deploy";
-const authorization = "Basic " + Buffer.from(qaLogin + ":" + qaPassword).toString("base64");
+const invite = "a".repeat(43);
+const inviteHash = createHash("sha256").update(invite).digest("hex");
 let server;
 let output = "";
 
@@ -27,8 +27,7 @@ before(async () => {
       PORT: "41237",
       SESSION_SECRET: secret,
       MOODLE_TOKEN: process.env.NORA_MOODLE_LIVE === "1" ? process.env.MOODLE_TOKEN : token,
-      MOODLE_TEST_LOGIN: qaLogin,
-      MOODLE_TEST_PASSWORD: qaPassword,
+      NORA_QA_INVITE: inviteHash + ":" + (Date.now() + 60 * 60 * 1000),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -55,7 +54,7 @@ after(async () => {
       server.kill();
     });
   }
-  for (const value of [secret, token, identity, qaPassword, authorization]) {
+  for (const value of [secret, token, identity, invite]) {
     assert.ok(!output.includes(value), "Private test value leaked into server logs");
   }
 });
@@ -67,7 +66,7 @@ async function check(path, options, status, expectedBody) {
   });
   assert.equal(response.status, status);
   const body = await response.text();
-  for (const value of [secret, token, identity, qaPassword, authorization]) {
+  for (const value of [secret, token, identity, invite]) {
     assert.ok(!body.includes(value), "Private test value leaked into HTTP response");
     assert.ok(
       !JSON.stringify([...response.headers]).includes(value),
@@ -116,14 +115,26 @@ test("public HTML does not disclose test credentials", async () => {
   await check("/", {}, 200);
 });
 
-test("public QA refuses anonymous and wrong credentials even with a configured token", async () => {
-  for (const headers of [{}, { Authorization: "Basic d3Jvbmc6d3Jvbmc=" }]) {
-    const response = await fetch(baseUrl + "/test/login", { headers, redirect: "manual" });
+test("public QA has no Basic challenge and rejects missing or invalid invitations", async () => {
+  const page = await fetch(baseUrl + "/test/login");
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get("WWW-Authenticate"), null);
+  assert.ok(page.headers.get("Content-Security-Policy")?.includes("form-action 'self'"));
+  const body = await page.text();
+  assert.ok(body.includes("location.hash"));
+  assert.ok(body.includes("history.replaceState"));
+  assert.ok(!body.includes(invite));
+  for (const value of ["", "b".repeat(43)]) {
+    const response = await fetch(baseUrl + "/test/login", {
+      method: "POST",
+      headers: { Origin: baseUrl },
+      body: new URLSearchParams({ invite: value }),
+      redirect: "manual",
+    });
     assert.equal(response.status, 401);
-    assert.ok(response.headers.get("WWW-Authenticate")?.startsWith("Basic"));
+    assert.equal(response.headers.get("WWW-Authenticate"), null);
     assert.equal(response.headers.get("Set-Cookie"), null);
     assert.ok(response.headers.get("Cache-Control")?.includes("no-store"));
-    assert.ok(!(await response.text()).includes(qaPassword));
   }
   await check("/test/courses", {}, 401);
 });
@@ -140,13 +151,15 @@ test(
       assert.ok(response.headers.get("Cache-Control")?.includes("no-store"));
       assert.ok(!JSON.stringify([...response.headers]).includes(liveToken));
       const body = await response.text();
-      for (const value of [liveToken, qaPassword, authorization]) {
+      for (const value of [liveToken, invite]) {
         assert.ok(!body.includes(value), "Private credential leaked");
       }
       return body;
     };
     const signedIn = await fetch(baseUrl + "/test/login", {
-      headers: { Authorization: authorization },
+      method: "POST",
+      headers: { Origin: baseUrl },
+      body: new URLSearchParams({ invite }),
       redirect: "manual",
       signal: AbortSignal.timeout(20000),
     });
@@ -156,6 +169,7 @@ test(
     assert.ok(setCookie?.startsWith("__nora_test_session="));
     assert.ok(setCookie.includes("HttpOnly"));
     assert.ok(setCookie.includes("Secure"));
+    assert.equal(signedIn.headers.get("WWW-Authenticate"), null);
     const cookie = setCookie.split(";")[0];
     const page = await checkPrivate(
       await fetch(baseUrl + path, {

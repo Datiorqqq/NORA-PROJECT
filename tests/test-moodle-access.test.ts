@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createTestMoodleAccess,
@@ -9,13 +10,14 @@ const origin = "https://nora.qdip.ai";
 const tokenA = "test-token-for-student-A-0001";
 const tokenB = "test-token-for-student-B-0002";
 const secret = "test-only-signing-secret-not-for-deploy";
-const loginName = "qa-fixture-user";
-const password = "qa-fixture-password-not-for-deploy";
-const authorization = "Basic " + Buffer.from(loginName + ":" + password).toString("base64");
+const invite = "a".repeat(43);
+const inviteHash = createHash("sha256").update(invite).digest("hex");
 
-function login(auth = authorization, cookie?: string) {
+function login(value = invite, cookie?: string) {
   return new Request(origin + "/test/login", {
-    headers: { Authorization: auth, ...(cookie ? { Cookie: cookie } : {}) },
+    method: "POST",
+    headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}) },
+    body: new URLSearchParams({ invite: value }),
   });
 }
 
@@ -58,8 +60,8 @@ function setup(configuredToken = tokenA) {
     secret,
     secure: true,
     token: configuredToken,
-    loginName,
-    password,
+    inviteHash,
+    inviteExpiresAt: time + 60 * 60 * 1000,
     now: () => time,
     fetcher,
   });
@@ -81,10 +83,12 @@ describe("isolated test Moodle session", () => {
     expect(a.cookie).toContain("HttpOnly");
     expect(a.cookie).toContain("Secure");
     expect(a.cookie).toContain("SameSite=Strict");
-    for (const value of [tokenA, password, authorization]) {
+    for (const value of [tokenA, invite]) {
       expect(a.cookie).not.toContain(value);
     }
     expect(b.cookie).not.toBe(a.cookie);
+    expect(await access.hasSession(get(a.cookie))).toBe(true);
+    expect(await access.hasSession(get())).toBe(false);
     expect(await access.load(get(a.cookie))).toEqual([{ id: 1, title: "Course 1" }]);
     expect(await access.load(get(b.cookie))).toEqual([{ id: 1, title: "Course 1" }]);
     const other = setup(tokenB).access;
@@ -96,7 +100,7 @@ describe("isolated test Moodle session", () => {
   it("rejects anonymous, wrong credentials and forged sessions before Moodle calls", async () => {
     const { access, fetcher } = setup();
     await expect(access.login(login(""))).rejects.toMatchObject({ status: 401 });
-    await expect(access.login(login("Basic d3Jvbmc6d3Jvbmc="))).rejects.toMatchObject({
+    await expect(access.login(login("b".repeat(43)))).rejects.toMatchObject({
       status: 401,
     });
     await expect(access.load(get())).rejects.toMatchObject({ status: 401 });
@@ -119,6 +123,7 @@ describe("isolated test Moodle session", () => {
     });
     const first = await access.login(login());
     await access.post(post({ intent: "logout" }, first.cookie));
+    expect(await access.hasSession(get(first.cookie))).toBe(false);
     await expect(access.load(get(first.cookie))).rejects.toMatchObject({ status: 401 });
     const second = await access.login(login());
     expire();
@@ -131,7 +136,7 @@ describe("isolated test Moodle session", () => {
   it("limits invalid credential attempts without calling Moodle", async () => {
     const { access, fetcher } = setup();
     for (let i = 0; i < 30; i++) {
-      await expect(access.login(login("Basic d3Jvbmc6d3Jvbmc="))).rejects.toMatchObject({
+      await expect(access.login(login("b".repeat(43)))).rejects.toMatchObject({
         status: 401,
       });
     }
@@ -165,8 +170,8 @@ describe("isolated test Moodle session", () => {
       secret,
       secure: true,
       token: tokenA,
-      loginName,
-      password,
+      inviteHash,
+      inviteExpiresAt: Date.now() + 60_000,
       fetcher,
     });
     await expect(access.login(login())).rejects.toMatchObject({
@@ -178,14 +183,28 @@ describe("isolated test Moodle session", () => {
 
 afterEach(() => vi.unstubAllEnvs());
 
-it("requires all three existing server variables, independent of the former flag", () => {
+it("requires a configured unexpired invitation and server Moodle token", () => {
   vi.stubEnv("MOODLE_TOKEN", tokenA);
-  vi.stubEnv("MOODLE_TEST_LOGIN", loginName);
-  vi.stubEnv("MOODLE_TEST_PASSWORD", "");
-  vi.stubEnv("NORA_QA_PRIVATE_ACCESS", "1");
+  vi.stubEnv("NORA_QA_INVITE", "");
   expect(isTestMoodleConfigured()).toBe(false);
   expect(() => getTestMoodleAccess()).toThrow("Test Moodle access failed");
-  vi.stubEnv("MOODLE_TEST_PASSWORD", password);
-  vi.stubEnv("NORA_QA_PRIVATE_ACCESS", "0");
+  vi.stubEnv("NORA_QA_INVITE", inviteHash + ":" + (Date.now() - 1));
+  expect(isTestMoodleConfigured()).toBe(false);
+  vi.stubEnv("NORA_QA_INVITE", inviteHash + ":" + (Date.now() + 60_000));
   expect(isTestMoodleConfigured()).toBe(true);
+});
+
+it("rejects expired invitations before Moodle access", async () => {
+  const fetcher = vi.fn<typeof fetch>();
+  const access = createTestMoodleAccess({
+    secret,
+    secure: true,
+    token: tokenA,
+    inviteHash,
+    inviteExpiresAt: 999,
+    now: () => 1000,
+    fetcher,
+  });
+  await expect(access.login(login())).rejects.toMatchObject({ status: 401 });
+  expect(fetcher).not.toHaveBeenCalled();
 });
