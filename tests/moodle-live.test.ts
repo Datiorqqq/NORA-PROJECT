@@ -6,7 +6,6 @@ import { mapAssignment } from "../app/.server/moodle/mappers";
 import {
   MoodleDataError,
   MoodleHttpError,
-  MoodlePartialDataError,
   MoodleTimeoutError,
   MoodleUnavailableError,
 } from "../app/.server/moodle/errors";
@@ -39,10 +38,6 @@ function safeFailure(error: unknown): string {
       ? `NETWORK_UNAVAILABLE:${reason}`
       : "CONNECTOR_WRAPPED_ERROR";
   }
-  if (error instanceof MoodlePartialDataError) {
-    const codes = error.warningCodes.map((code) => (/^\d{1,4}$/.test(code) ? code : "non-numeric"));
-    return `PARTIAL_DATA: warning codes ${[...new Set(codes)].join(",")}`;
-  }
   if (error instanceof MoodleDataError) {
     if (error.errorcode === "invalidtoken") return "INVALID_TOKEN";
     if (["accessexception", "webservice_access_exception"].includes(error.errorcode)) {
@@ -71,6 +66,8 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
     const seen: string[] = [];
     let userId: number | undefined;
     const courseIds = new Set<number>();
+    let returnedCount = 0;
+    let warningCount = 0;
     const requestId = axios.interceptors.request.use((config) => {
       requireSafe(config.url === endpoint && config.method === "post", "Unexpected endpoint");
       const params = config.data;
@@ -114,6 +111,7 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
             if (Number.isSafeInteger(assignment.duedate) && assignment.duedate > 0) withDeadline++;
           }
         }
+        returnedCount = returnedAssignments;
         console.info("Moodle assignment totals", {
           enrolledCourses: courseIds.size,
           returnedCourses: data.courses.length,
@@ -123,6 +121,7 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
         });
       }
       if (stage === functions[2] && Array.isArray(data.warnings) && data.warnings.length > 0) {
+        warningCount = data.warnings.length;
         // Log only aggregate diagnostics and allowlisted classifications, never IDs or messages.
         const scopes = { course: 0, module: 0, other: 0 };
         const reasons = new Set<string>();
@@ -141,12 +140,10 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
           }
         }
         console.info("Moodle warning scopes", scopes, [...reasons]);
-        // Let the updated connector reject partial data, rather than wrapping our assertion.
-        return response;
       }
       requireSafe(
-        !("warnings" in data) || (Array.isArray(data.warnings) && data.warnings.length === 0),
-        "Incomplete response",
+        !("warnings" in data) || Array.isArray(data.warnings),
+        "Invalid warning shape",
       );
       if (stage === functions[0]) {
         requireSafe(Number.isSafeInteger(data.userid) && data.userid > 0, "Invalid identity");
@@ -199,8 +196,10 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
       }
       requireSafe(seen.includes(functions[2]), "Missing assignment response");
       stage = "mapping and DI";
+      requireSafe(raw.assignments.length === returnedCount, "Connector lost assignments");
+      requireSafe(raw.omitted.count === warningCount, "Connector lost warning count");
       const assignments = checkedAssignments(
-        raw.map((row) => mapAssignment(row, origin)),
+        raw.assignments.map((row) => mapAssignment(row, origin)),
         origin,
       );
       const asOf = new Date();
@@ -208,7 +207,7 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
         authorize: async () => ({
           status: "authorized",
           moodleOrigin: origin,
-          loadOwnAssignments: async () => assignments,
+          loadOwnAssignments: async () => ({ assignments, omittedCount: raw.omitted.count }),
         }),
         now: () => asOf,
       });
@@ -231,6 +230,9 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
       requireSafe(
         result.operation === "upcoming" &&
           result.source === "moodle" &&
+          (warningCount === 0 ||
+            (result.status === "insufficient_data" &&
+              result.warnings.includes(`moodle_omitted:${warningCount}`))) &&
           Array.isArray(result.items) &&
           result.items.length === expected.length &&
           expected.every((row) =>
@@ -244,8 +246,8 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
         "DI result mismatch",
       );
       console.info(
-        "Moodle → local DI PASS",
-        assignments.length ? "nonempty dataset" : "empty dataset",
+        "Moodle → local DI subset PASS",
+        { assignments: assignments.length, omitted: warningCount, status: result.status },
       );
     } catch (error) {
       // Never print Moodle responses, exceptions, IDs, course names or credentials.

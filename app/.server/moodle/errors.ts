@@ -23,12 +23,6 @@ export class MoodleDataError extends Error {
     this.name = "MoodleDataError";
   }
 }
-export class MoodlePartialDataError extends Error {
-  constructor(public warningCodes: string[]) {
-    super(`Moodle returned partial data: ${warningCodes.join(", ")}`);
-    this.name = "MoodlePartialDataError";
-  }
-}
 export class MoodleTimeoutError extends Error {
   reason?: string;
   constructor(

@@ -29,8 +29,8 @@ function mapped(id: number, course = 1) {
 }
 
 function fixture() {
-  const a = vi.fn(async () => [mapped(1)]);
-  const b = vi.fn(async () => [mapped(2)]);
+  const a = vi.fn(async () => ({ assignments: [mapped(1)], omittedCount: 0 }));
+  const b = vi.fn(async () => ({ assignments: [mapped(2)], omittedCount: 0 }));
   const authorize = vi.fn(async (req: Request): Promise<DiAuthorization> => {
     const cookie = req.headers.get("Cookie");
     if (cookie === "A")
@@ -120,24 +120,44 @@ describe("DI server action (fixture authorization; not live Moodle SSO)", () => 
       expect(response.status).toBe(status);
       expect(JSON.stringify(await body(response))).not.toContain("secret");
     }
-    a.mockResolvedValueOnce([]);
+    a.mockResolvedValueOnce({ assignments: [], omittedCount: 0 });
     const empty = await action({ request: request({ kind: "upcoming" }) });
     expect(empty.status).toBe(200);
     expect(await body(empty)).toMatchObject({ status: "ok", items: [] });
   });
 
+  it("retains authorized partial facts without claiming completeness", async () => {
+    const { action, a } = fixture();
+    a.mockResolvedValueOnce({ assignments: [mapped(1)], omittedCount: 19 });
+    const partial = await action({ request: request({ kind: "upcoming" }) });
+    expect(partial.status).toBe(200);
+    expect(await body(partial)).toMatchObject({
+      status: "insufficient_data",
+      items: [mapped(1)],
+      warnings: ["moodle_omitted:19"],
+    });
+    a.mockResolvedValueOnce({ assignments: [], omittedCount: 19 });
+    const empty = await action({ request: request({ kind: "upcoming" }) });
+    expect(await body(empty)).toMatchObject({ status: "insufficient_data", items: [] });
+    a.mockResolvedValueOnce({ assignments: [], omittedCount: -1 });
+    expect((await action({ request: request({ kind: "upcoming" }) })).status).toBe(502);
+  });
+
   it("rejects invalid upstream URLs, duplicate assignments and wrong shapes", async () => {
     const { action, a } = fixture();
-    a.mockResolvedValueOnce([{ ...mapped(1), sourceUrl: "https://evil.example/secret" }]);
+    a.mockResolvedValueOnce({
+      assignments: [{ ...mapped(1), sourceUrl: "https://evil.example/secret" }],
+      omittedCount: 0,
+    });
     expect((await action({ request: request({ kind: "upcoming" }) })).status).toBe(502);
-    a.mockResolvedValueOnce([mapped(1), mapped(1)]);
+    a.mockResolvedValueOnce({ assignments: [mapped(1), mapped(1)], omittedCount: 0 });
     expect((await action({ request: request({ kind: "upcoming" }) })).status).toBe(502);
-    a.mockResolvedValueOnce([{ ...mapped(1), dueAtUtc: "bad" }]);
+    a.mockResolvedValueOnce({ assignments: [{ ...mapped(1), dueAtUtc: "bad" }], omittedCount: 0 });
     expect((await action({ request: request({ kind: "upcoming" }) })).status).toBe(502);
   });
 
   it("uses authorized Moodle deadlines and explicit student planning inputs", async () => {
-    const { action } = fixture();
+    const { action, a } = fixture();
     const query = {
       kind: "study_plan",
       timezone: "Europe/Warsaw",
@@ -161,6 +181,13 @@ describe("DI server action (fixture authorization; not live Moodle SSO)", () => 
         selectedIds: ['["1","1"]'],
         blocks: [{ startUtc: "2026-12-07T10:00:00.000Z", endUtc: "2026-12-07T10:30:00.000Z" }],
       },
+    });
+    a.mockResolvedValueOnce({ assignments: [mapped(1)], omittedCount: 19 });
+    const partial = await action({ request: request(query) });
+    expect(await body(partial)).toMatchObject({
+      status: "insufficient_data",
+      plan: null,
+      warnings: ["moodle_omitted:19"],
     });
     const foreign = await action({ request: request(query, "B") });
     expect(foreign.status).toBe(403);

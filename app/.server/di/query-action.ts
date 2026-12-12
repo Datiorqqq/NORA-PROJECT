@@ -15,7 +15,10 @@ export type DiAuthorization =
   | {
       status: "authorized";
       moodleOrigin: string;
-      loadOwnAssignments: () => Promise<readonly DiAssignment[]>;
+      loadOwnAssignments: () => Promise<{
+        assignments: readonly DiAssignment[];
+        omittedCount: number;
+      }>;
     };
 
 type Dependencies = {
@@ -75,12 +78,39 @@ export function createDiAction({ authorize, now = () => new Date() }: Dependenci
       const query = await readDiRequest(request);
       operation = query.kind;
       let assignments: DiAssignment[];
+      let omittedCount: number;
       try {
-        assignments = checkedAssignments(await access.loadOwnAssignments(), access.moodleOrigin);
+        const dataset = await access.loadOwnAssignments();
+        omittedCount = dataset.omittedCount;
+        if (!Number.isSafeInteger(omittedCount) || omittedCount < 0) {
+          return failure(502);
+        }
+        assignments = checkedAssignments(dataset.assignments, access.moodleOrigin);
       } catch (error) {
         return failure(upstreamStatus(error));
       }
-      const result = executeDiQuery(query, assignments, now().toISOString());
+      const asOfUtc = now().toISOString();
+      const warning = `moodle_omitted:${omittedCount}`;
+      if (omittedCount > 0 && query.kind === "study_plan") {
+        outcome = "insufficient_data";
+        return Response.json(
+          {
+            operation: query.kind,
+            source: "moodle",
+            asOfUtc,
+            timezone: query.timezone,
+            status: outcome,
+            plan: null,
+            warnings: [warning],
+          },
+          { headers },
+        );
+      }
+      const result = executeDiQuery(query, assignments, asOfUtc);
+      if (omittedCount > 0) {
+        result.status = "insufficient_data";
+        result.warnings.push(warning);
+      }
       outcome = result.status;
       return Response.json(result, { headers });
     } catch (error) {

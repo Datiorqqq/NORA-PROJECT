@@ -1,17 +1,28 @@
 import type { Route } from "./+types/session-check";
-import { MissingServerConfigurationError } from "../.server/env";
-import { getStudentId } from "../.server/session";
+import { getRequiredServerEnv, MissingServerConfigurationError } from "../.server/env";
 
-const headers = { "Cache-Control": "no-store" };
+const headers = { "Cache-Control": "private, no-store" };
 
-// This does not establish identity; issue #7 will provide real Moodle SSO.
+function methodNotAllowed() {
+  return Response.json(
+    { error: "Method not allowed" },
+    { status: 405, headers: { ...headers, Allow: "POST" } },
+  );
+}
+
+export function loader() {
+  return methodNotAllowed();
+}
+
 export async function action({ request }: Route.ActionArgs) {
+  if (request.method !== "POST") return methodNotAllowed();
+
   try {
-    const studentId = await getStudentId(request);
-    if (!studentId) {
-      return Response.json({ error: "Unauthorized" }, { status: 401, headers });
-    }
-    return Response.json({ authenticated: true }, { headers });
+    getRequiredServerEnv("SESSION_SECRET");
+
+    // #7 must establish a verified personal Moodle session before this endpoint
+    // can report authentication. A signed studentId alone is not authorization.
+    return Response.json({ error: "Unauthorized" }, { status: 401, headers });
   } catch (error) {
     if (error instanceof MissingServerConfigurationError) {
       return Response.json(

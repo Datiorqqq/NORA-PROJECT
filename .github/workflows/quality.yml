@@ -27,6 +27,14 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Session security HTTP regression
+        run: node --test tests/session-security-http.mjs
+      - name: Live test Moodle token and courses
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/53-qa-entry'
+        env:
+          NORA_MOODLE_LIVE: "1"
+          MOODLE_TOKEN: ${{ secrets.MOODLE_TOKEN }}
+        run: node --test tests/session-security-http.mjs
       - name: Authorized Moodle read-only integration
         if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feat/30-di-route'
         env:
