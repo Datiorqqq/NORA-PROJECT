@@ -141,10 +141,7 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
         }
         console.info("Moodle warning scopes", scopes, [...reasons]);
       }
-      requireSafe(
-        !("warnings" in data) || Array.isArray(data.warnings),
-        "Invalid warning shape",
-      );
+      requireSafe(!("warnings" in data) || Array.isArray(data.warnings), "Invalid warning shape");
       if (stage === functions[0]) {
         requireSafe(Number.isSafeInteger(data.userid) && data.userid > 0, "Invalid identity");
         userId = data.userid;

@@ -20,12 +20,7 @@ jobs:
       - name: ESLint
         run: npm run lint
       - name: Prettier
-        run: |
-          if ! npm run format:check; then
-            node_modules/.bin/prettier tests/moodle-live.test.ts > /tmp/nora-formatted
-            diff -u tests/moodle-live.test.ts /tmp/nora-formatted || true
-            exit 1
-          fi
+        run: npm run format:check
       - name: Typecheck
         run: npm run typecheck
       - name: Unit tests
