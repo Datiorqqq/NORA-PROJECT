@@ -245,10 +245,11 @@ it.skipIf(process.env.NORA_MOODLE_LIVE !== "1")(
           ),
         "DI result mismatch",
       );
-      console.info(
-        "Moodle → local DI subset PASS",
-        { assignments: assignments.length, omitted: warningCount, status: result.status },
-      );
+      console.info("Moodle → local DI subset PASS", {
+        assignments: assignments.length,
+        omitted: warningCount,
+        status: result.status,
+      });
     } catch (error) {
       // Never print Moodle responses, exceptions, IDs, course names or credentials.
       throw new Error(`Live check failed at ${stage}: ${validationFailure ?? safeFailure(error)}`);
