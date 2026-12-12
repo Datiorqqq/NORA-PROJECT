@@ -108,8 +108,11 @@ export function createDiAction({ authorize, now = () => new Date() }: Dependenci
       }
       const result = executeDiQuery(query, assignments, asOfUtc);
       if (omittedCount > 0) {
-        result.status = "insufficient_data";
-        result.warnings.push(warning);
+        outcome = "insufficient_data";
+        return Response.json(
+          { ...result, status: outcome, warnings: [...result.warnings, warning] },
+          { headers },
+        );
       }
       outcome = result.status;
       return Response.json(result, { headers });
