@@ -152,11 +152,13 @@ describe("isolated test Moodle session", () => {
     const session = await access.login(login());
     const request = get(session.cookie);
     setAssignments({
-      courses: [{ id: 3, assignments: [{ id: 15, course: 3, name: "Lab", duedate: 0 }] }],
+      courses: [
+        { id: 3, assignments: [{ id: 15, course: 3, name: "Lab &amp; workshop", duedate: 0 }] },
+      ],
       warnings: [{ message: "Course 1 unavailable" }],
     });
     await expect(access.loadOverview(request)).resolves.toMatchObject({
-      assignments: [{ title: "Lab", courseId: "3" }],
+      assignments: [{ title: "Lab & workshop", courseId: "3" }],
       partial: true,
     });
     setAssignments({ courses: [{ id: 2, assignments: [] }], warnings: [] });

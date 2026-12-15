@@ -169,7 +169,7 @@ function parseAssignments(courseId: number, rows: unknown[]) {
     return {
       courseId: String(courseId),
       assignmentId: String(row.id),
-      title: row.name,
+      title: row.name.replaceAll("&amp;", "&"),
       dueAtUtc: positiveId(due) ? new Date(due * 1000).toISOString() : null,
       sourceUrl: null,
       submissionState: "unknown",
