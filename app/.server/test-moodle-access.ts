@@ -1,10 +1,13 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createCookie } from "react-router";
+import { qaActionHosts } from "../../qa-action-origins";
 import type { DiAssignment } from "./di/types";
 import { getRequiredServerEnv } from "./env";
 
 const ENDPOINT = "https://e-test.lnu.edu.ua/webservice/rest/server.php";
-const ORIGINS = ["https://nora.qdip.ai", "https://nora-web-qa.up.railway.app"];
+const ORIGINS = qaActionHosts(process.env.RAILWAY_ENVIRONMENT_NAME).map(
+  (host) => `https://${host}`,
+);
 const SESSION_MS = 15 * 60 * 1000;
 const MAX_SESSIONS = 128;
 const MAX_REQUESTS = 8;

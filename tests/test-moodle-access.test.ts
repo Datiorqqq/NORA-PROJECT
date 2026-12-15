@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { qaActionHosts } from "../qa-action-origins";
 import {
   createTestMoodleAccess,
   getTestMoodleAccess,
@@ -92,6 +93,14 @@ function setup(configuredToken = tokenA) {
 }
 
 describe("isolated test Moodle session", () => {
+  it("allows only the exact preview hostname in its Railway environment", () => {
+    const preview = "thriving-radiance-pr-55.up.railway.app";
+    for (const environment of [undefined, "production", "pr-56"]) {
+      expect(qaActionHosts(environment)).not.toContain(preview);
+    }
+    expect(qaActionHosts("pr-55")).toEqual([...qaActionHosts("production"), preview]);
+  });
+
   it("loads only assignments for an enrolled course and normalizes deadlines", async () => {
     const { access, fetcher } = setup();
     await expect(access.loadCourse(get(), "1")).rejects.toMatchObject({ status: 401 });
