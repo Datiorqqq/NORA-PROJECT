@@ -103,6 +103,10 @@ describe("isolated test Moodle session", () => {
       expect(qaActionHosts(environment)).not.toContain(preview);
     }
     expect(qaActionHosts("pr-55")).toEqual([...qaActionHosts("production"), preview]);
+    expect(qaActionHosts("pr-56")).toEqual([
+      ...qaActionHosts("production"),
+      "thriving-radiance-pr-56.up.railway.app",
+    ]);
   });
 
   it("loads only assignments for an enrolled course and normalizes deadlines", async () => {
