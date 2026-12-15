@@ -9,4 +9,7 @@ export default [
   route("test/courses", "routes/test-courses.tsx"),
   route("test/courses/:courseId", "routes/test-course.tsx"),
   route("api/session-check", "routes/session-check.ts"),
+  route("auth/login", "routes/auth-login.ts"),
+  route("auth/callback", "routes/auth-callback.ts"),
+  route("auth/logout", "routes/auth-logout.ts"),
 ] satisfies RouteConfig;
