@@ -7,6 +7,9 @@ export function TestNavigation() {
         Огляд
       </NavLink>
       <NavLink to="/test/courses">Мої курси</NavLink>
+      <NavLink to="/test/deadlines" end>
+        Дедлайни
+      </NavLink>
     </nav>
   );
 }

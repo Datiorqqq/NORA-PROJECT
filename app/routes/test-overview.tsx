@@ -7,16 +7,11 @@ import {
 import { compareDeadlines } from "../.server/di/sort-helpers";
 import type { Route } from "./+types/test-overview";
 import { TestNavigation } from "./test-navigation";
+import { kyivDeadline } from "./test-deadline-format";
 import "./moodle-login.css";
 import "./test-courses.css";
 
 export const headers = () => testPrivateHeaders;
-
-const kyivDeadline = new Intl.DateTimeFormat("uk-UA", {
-  dateStyle: "long",
-  timeStyle: "short",
-  timeZone: "Europe/Kyiv",
-});
 
 export function meta() {
   return [{ title: "Огляд — NORA" }, { name: "robots", content: "noindex" }];
@@ -69,6 +64,9 @@ export default function TestOverview({ loaderData }: Route.ComponentProps) {
         <p className="test-courses-label">NORA · Тестовий Moodle ЛНУ</p>
         <h1 id="test-overview-title">Огляд</h1>
         <h2>Найближчі дедлайни</h2>
+        <Link className="test-course-back" to="/test/deadlines">
+          Усі дедлайни
+        </Link>
         {error ? <p role="alert">{error}</p> : null}
         {partial ? <p role="status">Moodle повернув неповний список завдань.</p> : null}
         {deadlines?.length ? (
