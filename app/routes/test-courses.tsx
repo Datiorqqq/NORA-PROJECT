@@ -1,5 +1,11 @@
-import { useState } from "react";
-import { data, redirect } from "react-router";
+import { useRef } from "react";
+import {
+  data,
+  NavLink,
+  redirect,
+  useSearchParams,
+  type ShouldRevalidateFunctionArgs,
+} from "react-router";
 import type { Route } from "./+types/test-courses";
 import {
   getTestMoodleAccess,
@@ -11,6 +17,23 @@ import "./moodle-login.css";
 import "./test-courses.css";
 
 export const headers = () => testPrivateHeaders;
+
+export function shouldRevalidate({
+  currentUrl,
+  nextUrl,
+  formMethod,
+  defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs) {
+  // Filtering the delivered list does not require another Moodle request.
+  if (
+    !formMethod &&
+    currentUrl.pathname === nextUrl.pathname &&
+    currentUrl.search !== nextUrl.search
+  ) {
+    return false;
+  }
+  return defaultShouldRevalidate;
+}
 
 function status(error: unknown) {
   return error instanceof TestAccessError ? error.status : 503;
@@ -74,8 +97,15 @@ export function filterCourses(courses: TestCourse[], search: string) {
 }
 
 function CourseList({ courses }: { courses: TestCourse[] }) {
-  const [search, setSearch] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchInput = useRef<HTMLInputElement>(null);
+  const search = searchParams.get("q") ?? "";
   const results = filterCourses(courses, search);
+  const courseSearch = search ? `?${new URLSearchParams({ q: search })}` : "";
+
+  function setSearch(query: string) {
+    setSearchParams(query ? { q: query } : {}, { replace: true, preventScrollReset: true });
+  }
 
   if (courses.length === 0) {
     return <p className="test-courses-empty">На тестовому обліковому записі немає курсів.</p>;
@@ -88,13 +118,21 @@ function CourseList({ courses }: { courses: TestCourse[] }) {
         <div className="test-courses-search-controls">
           <input
             id="test-course-search"
+            ref={searchInput}
             type="search"
             placeholder="Введи назву курсу"
             value={search}
             onChange={(event) => setSearch(event.currentTarget.value)}
           />
           {search !== "" ? (
-            <button type="button" className="btn" onClick={() => setSearch("")}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setSearch("");
+                searchInput.current?.focus();
+              }}
+            >
               Очистити
             </button>
           ) : null}
@@ -111,7 +149,16 @@ function CourseList({ courses }: { courses: TestCourse[] }) {
         <ul className="test-courses-list">
           {results.map((course) => (
             <li key={course.id}>
-              <a href={`/test/courses/${course.id}`}>{course.title}</a>
+              <NavLink to={`/test/courses/${course.id}${courseSearch}`}>
+                {({ isPending }) => (
+                  <>
+                    <span>{course.title}</span>
+                    <span className="test-course-loading" role="status">
+                      {isPending ? "Завантажуємо курс…" : ""}
+                    </span>
+                  </>
+                )}
+              </NavLink>
             </li>
           ))}
         </ul>

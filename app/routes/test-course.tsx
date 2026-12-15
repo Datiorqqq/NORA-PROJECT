@@ -1,4 +1,5 @@
-import { data } from "react-router";
+import { data, Link, useSearchParams } from "react-router";
+import { compareDeadlines } from "../.server/di/sort-helpers";
 import {
   getTestMoodleAccess,
   TestAccessError,
@@ -23,7 +24,14 @@ export function meta() {
 export async function loader({ request, params }: Route.LoaderArgs) {
   try {
     const course = await getTestMoodleAccess().loadCourse(request, params.courseId);
-    return data({ course, error: null }, { headers: testPrivateHeaders });
+    const assignments = course.assignments
+      .map((item) => ({ item, dueAt: item.dueAtUtc === null ? null : Date.parse(item.dueAtUtc) }))
+      .sort((left, right) => compareDeadlines(left, right))
+      .map(({ item }) => item);
+    return data(
+      { course: { ...course, assignments }, error: null },
+      { headers: testPrivateHeaders },
+    );
   } catch (error) {
     const status = error instanceof TestAccessError ? error.status : 503;
     return data({ course: null, error: status }, { status, headers: testPrivateHeaders });
@@ -32,6 +40,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
 export default function TestCourse({ loaderData }: Route.ComponentProps) {
   const { course: result, error } = loaderData;
+  const [searchParams] = useSearchParams();
+  const query = searchParams.get("q");
+  const backSearch = query ? `?${new URLSearchParams({ q: query })}` : "";
   const errorMessage =
     error === 401
       ? "Тестова сесія завершилася. Увійди ще раз."
@@ -44,7 +55,9 @@ export default function TestCourse({ loaderData }: Route.ComponentProps) {
   return (
     <main className="nora-login test-courses-page">
       <section className="test-courses-panel" aria-labelledby="test-course-title">
-        <a href="/test/courses">← Мої курси</a>
+        <Link className="test-course-back" to={{ pathname: "/test/courses", search: backSearch }}>
+          ← Мої курси
+        </Link>
         <p className="test-course-source">Тестовий Moodle ЛНУ</p>
         <h1 id="test-course-title">{result?.course.title ?? "Завдання курсу"}</h1>
         {result ? (
