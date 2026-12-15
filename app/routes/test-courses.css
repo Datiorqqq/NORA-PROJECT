@@ -34,7 +34,8 @@
   gap: 8px;
 }
 
-.test-courses-search input {
+.test-courses-search input,
+.test-courses-search select {
   width: min(100%, 440px);
   min-height: 44px;
   padding: 10px 12px;

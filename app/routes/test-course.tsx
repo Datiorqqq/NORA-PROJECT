@@ -6,15 +6,10 @@ import {
   testPrivateHeaders,
 } from "../.server/test-moodle-access";
 import type { Route } from "./+types/test-course";
+import { kyivDeadline } from "./test-deadline-format";
 import "./moodle-login.css";
 import { TestNavigation } from "./test-navigation";
 import "./test-courses.css";
-
-const kyivDeadline = new Intl.DateTimeFormat("uk-UA", {
-  dateStyle: "long",
-  timeStyle: "short",
-  timeZone: "Europe/Kyiv",
-});
 
 export const headers = () => testPrivateHeaders;
 
