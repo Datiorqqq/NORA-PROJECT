@@ -36,7 +36,7 @@ function get(cookie?: string) {
   });
 }
 
-function setup(configuredToken = tokenA) {
+function setup(configuredToken = tokenA, extraCourse = false) {
   let time = 1_000_000;
   let revoked = false;
   let assignmentResponse: unknown = {
@@ -67,12 +67,16 @@ function setup(configuredToken = tokenA) {
     }
     if (params.get("wsfunction") === "mod_assign_get_assignments") {
       expect(params.getAll("courseids[0]")).toEqual([String(id)]);
+      expect(params.get("courseids[1]")).toBe(extraCourse ? "3" : null);
       expect(params.has("userid")).toBe(false);
       return Response.json(assignmentResponse);
     }
     expect(params.get("wsfunction")).toBe("core_enrol_get_users_courses");
     expect(params.get("userid")).toBe(String(id));
-    return Response.json([{ id, fullname: "Course " + id, private: token }]);
+    return Response.json([
+      { id, fullname: "Course " + id, private: token },
+      ...(extraCourse ? [{ id: 3, fullname: "Course 3" }] : []),
+    ]);
   });
   const access = createTestMoodleAccess({
     secret,
@@ -135,6 +139,24 @@ describe("isolated test Moodle session", () => {
     });
     setAssignments({ courses: [{ id: 2, assignments: [] }], warnings: [] });
     await expect(access.loadCourse(request, "1")).rejects.toMatchObject({ status: 502 });
+  });
+
+  it("batches enrolled courses and rejects assignments from an unrequested course", async () => {
+    const { access, fetcher, setAssignments } = setup(tokenA, true);
+    await expect(access.loadOverview(get())).rejects.toMatchObject({ status: 401 });
+    expect(fetcher).not.toHaveBeenCalled();
+    const session = await access.login(login());
+    const request = get(session.cookie);
+    setAssignments({
+      courses: [{ id: 3, assignments: [{ id: 15, course: 3, name: "Lab", duedate: 0 }] }],
+      warnings: [{ message: "Course 1 unavailable" }],
+    });
+    await expect(access.loadOverview(request)).resolves.toMatchObject({
+      assignments: [{ title: "Lab", courseId: "3" }],
+      partial: true,
+    });
+    setAssignments({ courses: [{ id: 2, assignments: [] }], warnings: [] });
+    await expect(access.loadOverview(request)).rejects.toMatchObject({ status: 502 });
   });
 
   it("authenticates QA visitors and uses only the configured Moodle token", async () => {

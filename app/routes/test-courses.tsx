@@ -14,6 +14,7 @@ import {
   type TestCourse,
 } from "../.server/test-moodle-access";
 import "./moodle-login.css";
+import { TestNavigation } from "./test-navigation";
 import "./test-courses.css";
 
 export const headers = () => testPrivateHeaders;
@@ -172,6 +173,7 @@ export default function TestCourses({ loaderData, actionData }: Route.ComponentP
   return (
     <main className="nora-login test-courses-page">
       <section className="test-courses-panel" aria-labelledby="test-courses-title">
+        {courses !== null ? <TestNavigation /> : null}
         <header className="test-courses-heading">
           <div>
             <p className="test-courses-label">NORA · Тестовий Moodle ЛНУ</p>

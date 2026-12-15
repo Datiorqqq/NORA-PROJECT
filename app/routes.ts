@@ -4,6 +4,7 @@ export default [
   index("routes/home.tsx"),
   route("health", "routes/health.ts"),
   route("test/login", "routes/test-login.ts"),
+  route("test/overview", "routes/test-overview.tsx"),
   route("test/courses", "routes/test-courses.tsx"),
   route("test/courses/:courseId", "routes/test-course.tsx"),
   route("api/session-check", "routes/session-check.ts"),

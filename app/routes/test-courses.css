@@ -130,3 +130,39 @@
     flex-direction: column;
   }
 }
+
+.test-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.test-navigation a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+
+.test-navigation a:hover,
+.test-navigation a.active {
+  background: var(--canvas);
+}
+
+.test-navigation a.active {
+  font-weight: 700;
+}
+
+.test-overview-deadlines strong {
+  display: block;
+}
+
+.test-overview-deadlines time {
+  align-self: flex-start;
+}
