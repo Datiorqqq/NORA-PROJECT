@@ -122,26 +122,34 @@ async function ownCourses(token: string, userId: number, fetcher: typeof fetch) 
   return courses;
 }
 
-async function courseAssignments(token: string, courseId: number, fetcher: typeof fetch) {
-  const value = await moodle(token, "mod_assign_get_assignments", fetcher, {
-    "courseids[0]": String(courseId),
-  });
+async function courseAssignments(token: string, courseIds: number[], fetcher: typeof fetch) {
+  const parameters = Object.fromEntries(
+    courseIds.map((id, index) => [`courseids[${index}]`, String(id)]),
+  );
+  const value = await moodle(token, "mod_assign_get_assignments", fetcher, parameters);
   if (!isRecord(value) || !Array.isArray(value.courses) || !Array.isArray(value.warnings)) {
     throw new TestAccessError(502);
   }
+  const requested = new Set(courseIds);
+  const assignments = value.courses.flatMap((course: unknown) => {
+    if (
+      !isRecord(course) ||
+      !positiveId(course.id) ||
+      !requested.delete(course.id) ||
+      !Array.isArray(course.assignments)
+    ) {
+      throw new TestAccessError(502);
+    }
+    return parseAssignments(course.id, course.assignments);
+  });
   const partial = value.warnings.length > 0;
-  if (value.courses.length === 0 && partial) return { assignments: [], partial };
-  const course: unknown = value.courses[0];
-  if (
-    value.courses.length !== 1 ||
-    !isRecord(course) ||
-    course.id !== courseId ||
-    !Array.isArray(course.assignments)
-  ) {
-    throw new TestAccessError(502);
-  }
+  if (requested.size && !partial) throw new TestAccessError(502);
+  return { assignments, partial };
+}
+
+function parseAssignments(courseId: number, rows: unknown[]) {
   const seen = new Set<number>();
-  const assignments = course.assignments.map((row: unknown): DiAssignment => {
+  return rows.map((row: unknown): DiAssignment => {
     if (
       !isRecord(row) ||
       !positiveId(row.id) ||
@@ -161,13 +169,12 @@ async function courseAssignments(token: string, courseId: number, fetcher: typeo
     return {
       courseId: String(courseId),
       assignmentId: String(row.id),
-      title: row.name,
+      title: row.name.replaceAll("&amp;", "&"),
       dueAtUtc: positiveId(due) ? new Date(due * 1000).toISOString() : null,
       sourceUrl: null,
       submissionState: "unknown",
     };
   });
-  return { assignments, partial };
 }
 
 export function createTestMoodleAccess({
@@ -357,11 +364,23 @@ export function createTestMoodleAccess({
     return withCourses(request, async (courses) => {
       const course = courses.find((item) => String(item.id) === courseId);
       if (!course) throw new TestAccessError(404);
-      return { course, ...(await courseAssignments(token, course.id, fetcher)) };
+      return { course, ...(await courseAssignments(token, [course.id], fetcher)) };
     });
   }
 
-  return { login, hasSession, hasGrant, post, load, loadCourse };
+  function loadOverview(request: Request) {
+    return withCourses(request, async (courses) => {
+      if (!courses.length) return { courses, assignments: [], partial: false };
+      const result = await courseAssignments(
+        token,
+        courses.map(({ id }) => id),
+        fetcher,
+      );
+      return { courses, ...result };
+    });
+  }
+
+  return { login, hasSession, hasGrant, post, load, loadCourse, loadOverview };
 }
 
 export function testLoginResponse(result: {

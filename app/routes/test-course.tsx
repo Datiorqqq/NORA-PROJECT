@@ -7,6 +7,7 @@ import {
 } from "../.server/test-moodle-access";
 import type { Route } from "./+types/test-course";
 import "./moodle-login.css";
+import { TestNavigation } from "./test-navigation";
 import "./test-courses.css";
 
 const kyivDeadline = new Intl.DateTimeFormat("uk-UA", {
@@ -55,6 +56,7 @@ export default function TestCourse({ loaderData }: Route.ComponentProps) {
   return (
     <main className="nora-login test-courses-page">
       <section className="test-courses-panel" aria-labelledby="test-course-title">
+        {result ? <TestNavigation /> : null}
         <Link className="test-course-back" to={{ pathname: "/test/courses", search: backSearch }}>
           ← Мої курси
         </Link>
