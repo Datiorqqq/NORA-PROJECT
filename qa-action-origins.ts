@@ -3,5 +3,6 @@ export function qaActionHosts(environment: string | undefined) {
   // Railway forwards the public browser origin to the app's internal HTTP listener.
   if (environment === "pr-55") hosts.push("thriving-radiance-pr-55.up.railway.app");
   if (environment === "pr-56") hosts.push("thriving-radiance-pr-56.up.railway.app");
+  if (environment === "pr-57") hosts.push("thriving-radiance-pr-57.up.railway.app");
   return hosts;
 }

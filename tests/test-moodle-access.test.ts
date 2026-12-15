@@ -99,7 +99,7 @@ function setup(configuredToken = tokenA, extraCourse = false) {
 describe("isolated test Moodle session", () => {
   it("allows only the exact preview hostname in its Railway environment", () => {
     const preview = "thriving-radiance-pr-55.up.railway.app";
-    for (const environment of [undefined, "production", "pr-56"]) {
+    for (const environment of [undefined, "production", "pr-56", "pr-57"]) {
       expect(qaActionHosts(environment)).not.toContain(preview);
     }
     expect(qaActionHosts("pr-55")).toEqual([...qaActionHosts("production"), preview]);
@@ -107,6 +107,13 @@ describe("isolated test Moodle session", () => {
       ...qaActionHosts("production"),
       "thriving-radiance-pr-56.up.railway.app",
     ]);
+  });
+
+  it("allows the PR 57 preview hostname only in pr-57", () => {
+    const preview = "thriving-radiance-pr-57.up.railway.app";
+    expect(qaActionHosts("pr-57")).toEqual([...qaActionHosts("production"), preview]);
+    expect(qaActionHosts("pr-56")).not.toContain(preview);
+    expect(qaActionHosts("production")).not.toContain(preview);
   });
 
   it("loads only assignments for an enrolled course and normalizes deadlines", async () => {
