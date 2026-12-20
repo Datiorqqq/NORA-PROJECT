@@ -69,6 +69,7 @@ export async function getOwnAssignments(request: Request): Promise<MoodleAssignm
   });
 
   const count = response.warnings?.length ?? 0;
+  if (enrolled.size && !count) throw new MoodleDataError();
   const reason = count ? ["Moodle did not return all modules."] : [];
   return { assignments, omitted: { count, reason } };
 }

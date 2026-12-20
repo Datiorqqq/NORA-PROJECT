@@ -63,8 +63,14 @@ export async function callMoodle<T>(
     if (signal.aborted) throw new MoodleTimeoutError(operation);
     throw new MoodleDataError();
   }
-  if (value === null || typeof value !== "object" || "exception" in value || "errorcode" in value) {
-    throw new MoodleDataError();
+  if (value === null || typeof value !== "object") throw new MoodleDataError();
+  if ("exception" in value || "errorcode" in value) {
+    const code = "errorcode" in value ? value.errorcode : undefined;
+    throw new MoodleDataError(
+      code === "invalidtoken" || code === "accessexception" || code === "webservice_access_exception"
+        ? code
+        : "unknown",
+    );
   }
   return value as T;
 }

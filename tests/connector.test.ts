@@ -161,7 +161,22 @@ it("does not expose the token when Moodle reflects it in an error", async () => 
       }),
     ),
   );
-  await expect(getOwnCourses(request)).rejects.toThrow(
-    "Moodle returned an error or an invalid response",
+  await expect(getOwnCourses(request)).rejects.toMatchObject({
+    errorcode: "invalidtoken",
+    message: "Moodle returned an error or an invalid response",
+  });
+});
+
+it("rejects silently missing course data without Moodle warnings", async () => {
+  const { signIn } = setup();
+  const request = await signIn("A");
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ userid: 111 }))
+      .mockResolvedValueOnce(Response.json([{ id: 11 }]))
+      .mockResolvedValueOnce(Response.json({ courses: [], warnings: [] })),
   );
+  await expect(getOwnAssignments(request)).rejects.toThrow(MoodleDataError);
 });

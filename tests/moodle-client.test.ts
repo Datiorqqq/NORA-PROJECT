@@ -47,3 +47,18 @@ it("reports timeout while reading a Moodle response", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
   await expect(callMoodle(token, operation)).rejects.toThrow(MoodleTimeoutError);
 });
+
+it("retains only allowlisted error codes and never upstream messages", async () => {
+  vi.stubEnv("MOODLE_BASE_URL", "https://moodle.example.test");
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ errorcode: "accessexception", message: token }))
+      .mockResolvedValueOnce(Response.json({ errorcode: token, message: token })),
+  );
+  await expect(callMoodle(token, operation)).rejects.toMatchObject({
+    errorcode: "accessexception",
+  });
+  await expect(callMoodle(token, operation)).rejects.toMatchObject({ errorcode: "unknown" });
+});

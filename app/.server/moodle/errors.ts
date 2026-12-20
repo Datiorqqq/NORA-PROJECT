@@ -8,8 +8,14 @@ export class MoodleHttpError extends Error {
   }
 }
 
+export type MoodleErrorCode =
+  | "invalidtoken"
+  | "accessexception"
+  | "webservice_access_exception"
+  | "unknown";
+
 export class MoodleDataError extends Error {
-  constructor() {
+  constructor(public errorcode: MoodleErrorCode = "unknown") {
     super("Moodle returned an error or an invalid response");
     this.name = "MoodleDataError";
   }

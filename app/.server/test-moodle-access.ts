@@ -1,9 +1,13 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createCookie } from "react-router";
+import { qaActionHosts } from "../../qa-action-origins";
+import type { DiAssignment } from "./di/types";
 import { getRequiredServerEnv } from "./env";
 
 const ENDPOINT = "https://e-test.lnu.edu.ua/webservice/rest/server.php";
-const ORIGINS = ["https://nora.qdip.ai", "https://nora-web-qa.up.railway.app"];
+const ORIGINS = qaActionHosts(process.env.RAILWAY_ENVIRONMENT_NAME).map(
+  (host) => `https://${host}`,
+);
 const SESSION_MS = 15 * 60 * 1000;
 const MAX_SESSIONS = 128;
 const MAX_REQUESTS = 8;
@@ -16,7 +20,7 @@ export const testPrivateHeaders = {
 export type TestCourse = { id: number; title: string };
 type Session = { userId: number; expiresAt: number };
 export class TestAccessError extends Error {
-  constructor(public status: 400 | 401 | 403 | 405 | 413 | 415 | 429 | 502 | 503) {
+  constructor(public status: 400 | 401 | 403 | 404 | 405 | 413 | 415 | 429 | 502 | 503) {
     super("Test Moodle access failed");
   }
 }
@@ -53,16 +57,17 @@ function positiveId(value: unknown): value is number {
 
 async function moodle(
   token: string,
-  operation: "core_webservice_get_site_info" | "core_enrol_get_users_courses",
+  operation:
+    "core_webservice_get_site_info" | "core_enrol_get_users_courses" | "mod_assign_get_assignments",
   fetcher: typeof fetch,
-  userId?: number,
+  parameters: Record<string, string> = {},
 ): Promise<unknown> {
   const body = new URLSearchParams({
     wstoken: token,
     wsfunction: operation,
     moodlewsrestformat: "json",
+    ...parameters,
   });
-  if (userId !== undefined) body.set("userid", String(userId));
   try {
     const response = await fetcher(ENDPOINT, {
       method: "POST",
@@ -94,7 +99,9 @@ async function identity(token: string, fetcher: typeof fetch) {
 }
 
 async function ownCourses(token: string, userId: number, fetcher: typeof fetch) {
-  const value = await moodle(token, "core_enrol_get_users_courses", fetcher, userId);
+  const value = await moodle(token, "core_enrol_get_users_courses", fetcher, {
+    userid: String(userId),
+  });
   if (!Array.isArray(value) || value.length > 500) throw new TestAccessError(502);
   const seen = new Set<number>();
   const courses: TestCourse[] = [];
@@ -113,6 +120,61 @@ async function ownCourses(token: string, userId: number, fetcher: typeof fetch) 
     courses.push({ id: row.id, title: row.fullname });
   }
   return courses;
+}
+
+async function courseAssignments(token: string, courseIds: number[], fetcher: typeof fetch) {
+  const parameters = Object.fromEntries(
+    courseIds.map((id, index) => [`courseids[${index}]`, String(id)]),
+  );
+  const value = await moodle(token, "mod_assign_get_assignments", fetcher, parameters);
+  if (!isRecord(value) || !Array.isArray(value.courses) || !Array.isArray(value.warnings)) {
+    throw new TestAccessError(502);
+  }
+  const requested = new Set(courseIds);
+  const assignments = value.courses.flatMap((course: unknown) => {
+    if (
+      !isRecord(course) ||
+      !positiveId(course.id) ||
+      !requested.delete(course.id) ||
+      !Array.isArray(course.assignments)
+    ) {
+      throw new TestAccessError(502);
+    }
+    return parseAssignments(course.id, course.assignments);
+  });
+  const partial = value.warnings.length > 0;
+  if (requested.size && !partial) throw new TestAccessError(502);
+  return { assignments, partial };
+}
+
+function parseAssignments(courseId: number, rows: unknown[]) {
+  const seen = new Set<number>();
+  return rows.map((row: unknown): DiAssignment => {
+    if (
+      !isRecord(row) ||
+      !positiveId(row.id) ||
+      seen.has(row.id) ||
+      row.course !== courseId ||
+      typeof row.name !== "string" ||
+      !row.name.trim() ||
+      row.name.length > 1000
+    ) {
+      throw new TestAccessError(502);
+    }
+    seen.add(row.id);
+    const due = row.duedate;
+    if (due !== undefined && due !== null && due !== 0 && (!positiveId(due) || due > 8.64e12)) {
+      throw new TestAccessError(502);
+    }
+    return {
+      courseId: String(courseId),
+      assignmentId: String(row.id),
+      title: row.name.replaceAll("&amp;", "&"),
+      dueAtUtc: positiveId(due) ? new Date(due * 1000).toISOString() : null,
+      sourceUrl: null,
+      submissionState: "unknown",
+    };
+  });
 }
 
 export function createTestMoodleAccess({
@@ -271,7 +333,7 @@ export function createTestMoodleAccess({
     });
   }
 
-  async function load(request: Request): Promise<TestCourse[]> {
+  async function withCourses<T>(request: Request, read: (courses: TestCourse[]) => T | Promise<T>) {
     prune();
     const id = await sessionId(request);
     const session = id ? sessions.get(id) : undefined;
@@ -282,10 +344,11 @@ export function createTestMoodleAccess({
           throw new TestAccessError(401);
         }
         const courses = await ownCourses(token, session.userId, fetcher);
+        const result = await read(courses);
         if (sessions.get(id) !== session || session.expiresAt <= now()) {
           throw new TestAccessError(401);
         }
-        return courses;
+        return result;
       });
     } catch (error) {
       if (error instanceof TestAccessError && error.status === 401) sessions.delete(id);
@@ -293,7 +356,31 @@ export function createTestMoodleAccess({
     }
   }
 
-  return { login, hasSession, hasGrant, post, load };
+  function load(request: Request) {
+    return withCourses(request, (courses) => courses);
+  }
+
+  function loadCourse(request: Request, courseId: string) {
+    return withCourses(request, async (courses) => {
+      const course = courses.find((item) => String(item.id) === courseId);
+      if (!course) throw new TestAccessError(404);
+      return { course, ...(await courseAssignments(token, [course.id], fetcher)) };
+    });
+  }
+
+  function loadOverview(request: Request) {
+    return withCourses(request, async (courses) => {
+      if (!courses.length) return { courses, assignments: [], partial: false };
+      const result = await courseAssignments(
+        token,
+        courses.map(({ id }) => id),
+        fetcher,
+      );
+      return { courses, ...result };
+    });
+  }
+
+  return { login, hasSession, hasGrant, post, load, loadCourse, loadOverview };
 }
 
 export function testLoginResponse(result: {
