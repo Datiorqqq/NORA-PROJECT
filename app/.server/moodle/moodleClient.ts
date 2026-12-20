@@ -66,11 +66,14 @@ export async function callMoodle<T>(
   if (value === null || typeof value !== "object") throw new MoodleDataError();
   if ("exception" in value || "errorcode" in value) {
     const code = "errorcode" in value ? value.errorcode : undefined;
-    throw new MoodleDataError(
-      code === "invalidtoken" || code === "accessexception" || code === "webservice_access_exception"
-        ? code
-        : "unknown",
-    );
+    switch (code) {
+      case "invalidtoken":
+      case "accessexception":
+      case "webservice_access_exception":
+        throw new MoodleDataError(code);
+      default:
+        throw new MoodleDataError();
+    }
   }
   return value as T;
 }
