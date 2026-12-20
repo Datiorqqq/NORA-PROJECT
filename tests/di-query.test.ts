@@ -3,6 +3,7 @@ import { createDiAction } from "../app/.server/di/query-action";
 import type { DiAuthorization } from "../app/.server/di/query-action";
 import { mapAssignment } from "../app/.server/moodle/mappers";
 import { MoodleDataError, MoodleHttpError, MoodleTimeoutError } from "../app/.server/moodle/errors";
+import { TestAccessError } from "../app/.server/test-moodle-access";
 
 const now = () => new Date("2026-12-07T10:00:00Z");
 const origin = "https://moodle.example.test";
@@ -110,9 +111,11 @@ describe("DI server action (fixture authorization; not live Moodle SSO)", () => 
     const { action, a } = fixture();
     for (const [error, status] of [
       [new MoodleHttpError("get", 403), 403],
-      [new MoodleTimeoutError("get", new Error("secret")), 504],
-      [new MoodleDataError("invalidtoken", "secret"), 401],
-      [new MoodleDataError("unexpected", "secret"), 502],
+      [new MoodleTimeoutError("get"), 504],
+      [new MoodleDataError("invalidtoken"), 401],
+      [new MoodleDataError(), 502],
+      [new TestAccessError(401), 401],
+      [new TestAccessError(429), 429],
       [new Error("secret"), 502],
     ] as const) {
       a.mockRejectedValueOnce(error);

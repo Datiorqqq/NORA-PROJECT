@@ -1,74 +1,64 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import axios, { AxiosError } from "axios";
-
-vi.hoisted(() => {
-  process.env.MOODLE_TOKEN = "test-token";
-  process.env.MOODLE_URL = "https://moodle.example";
-});
-
-vi.mock("axios", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("axios")>();
-  return {
-    ...actual,
-    default: { ...actual.default, post: vi.fn() },
-  };
-});
-
-import { callMoodle } from "../app/.server/moodle/moodleClient";
+import { afterEach, expect, it, vi } from "vitest";
 import {
-  MoodleDataError,
   MoodleHttpError,
+  MoodleInvalidUrlError,
   MoodleTimeoutError,
   MoodleUnavailableError,
 } from "../app/.server/moodle/errors";
+import { callMoodle } from "../app/.server/moodle/moodleClient";
 
-beforeEach(() => {
-  vi.resetAllMocks();
+const token = "session-token";
+const operation = "core_webservice_get_site_info";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
-describe("callMoodle", () => {
-  it("returns response.data on success", async () => {
-    vi.mocked(axios.post).mockResolvedValueOnce({ data: { userid: 111502 } });
 
-    const result = await callMoodle("core_webservice_get_site_info");
+it("maps transport errors without keeping credential-bearing response or error objects", async () => {
+  vi.stubEnv("MOODLE_BASE_URL", "https://moodle.example.test");
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(token, { status: 403 }))
+    .mockRejectedValueOnce(new Error(token));
+  vi.stubGlobal("fetch", fetcher);
+  await expect(callMoodle(token, operation)).rejects.toThrow(MoodleHttpError);
+  await expect(callMoodle(token, operation)).rejects.toThrow(MoodleUnavailableError);
+});
 
-    expect(result).toEqual({ userid: 111502 });
+it("rejects insecure endpoints before sending credentials", async () => {
+  vi.stubEnv("MOODLE_BASE_URL", "http://moodle.example.test");
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  await expect(callMoodle(token, operation)).rejects.toThrow(MoodleInvalidUrlError);
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("reports timeout while reading a Moodle response", async () => {
+  vi.stubEnv("MOODLE_BASE_URL", "https://moodle.example.test");
+  const controller = new AbortController();
+  vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+  const response = Response.json({});
+  vi.spyOn(response, "json").mockImplementation(async () => {
+    controller.abort();
+    controller.signal.throwIfAborted();
   });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+  await expect(callMoodle(token, operation)).rejects.toThrow(MoodleTimeoutError);
+});
 
-  it("throws MoodleDataError when Moodle returns an exception", async () => {
-    vi.mocked(axios.post).mockResolvedValueOnce({
-      data: { exception: "moodle_exception", errorcode: "invalidtoken", message: "Invalid token" },
-    });
-
-    await expect(callMoodle("core_webservice_get_site_info")).rejects.toThrow(MoodleDataError);
+it("retains only allowlisted error codes and never upstream messages", async () => {
+  vi.stubEnv("MOODLE_BASE_URL", "https://moodle.example.test");
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ errorcode: "accessexception", message: token }))
+      .mockResolvedValueOnce(Response.json({ errorcode: token, message: token })),
+  );
+  await expect(callMoodle(token, operation)).rejects.toMatchObject({
+    errorcode: "accessexception",
   });
-
-  it("throws MoodleTimeoutError on ECONNABORTED", async () => {
-    vi.mocked(axios.post).mockRejectedValueOnce(new AxiosError("timeout", "ECONNABORTED"));
-
-    await expect(callMoodle("core_webservice_get_site_info")).rejects.toThrow(MoodleTimeoutError);
-  });
-
-  it("throws MoodleHttpError when server answers with a status", async () => {
-    vi.mocked(axios.post).mockRejectedValueOnce(
-      new AxiosError("fail", "ERR_BAD_RESPONSE", undefined, undefined, { status: 500 } as never),
-    );
-
-    await expect(callMoodle("core_webservice_get_site_info")).rejects.toThrow(MoodleHttpError);
-  });
-
-  it("throws MoodleUnavailableError when there is no response", async () => {
-    vi.mocked(axios.post).mockRejectedValueOnce(new AxiosError("network", "ERR_NETWORK"));
-
-    await expect(callMoodle("core_webservice_get_site_info")).rejects.toThrow(
-      MoodleUnavailableError,
-    );
-  });
-
-  it("throws MoodleUnavailableError for a non-axios error", async () => {
-    vi.mocked(axios.post).mockRejectedValueOnce(new Error("boom"));
-
-    await expect(callMoodle("core_webservice_get_site_info")).rejects.toThrow(
-      MoodleUnavailableError,
-    );
-  });
+  await expect(callMoodle(token, operation)).rejects.toMatchObject({ errorcode: "unknown" });
 });

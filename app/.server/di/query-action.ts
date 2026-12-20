@@ -1,6 +1,7 @@
 import { readDiRequest, DiInputError } from "./query-input";
 import { checkedAssignments, executeDiQuery } from "./query-service";
 import type { DiAssignment } from "./types";
+import { TestAccessError } from "../test-moodle-access";
 import {
   MoodleDataError,
   MoodleHttpError,
@@ -36,14 +37,21 @@ function failure(status: number): Response {
     405: "method_not_allowed",
     413: "payload_too_large",
     415: "unsupported_media_type",
+    429: "too_many_requests",
     502: "moodle_data_error",
     503: "unavailable",
     504: "moodle_timeout",
   };
-  return Response.json({ error: codes[status] ?? "internal_error" }, { status, headers });
+  return Response.json(
+    { error: codes[status] ?? "internal_error" },
+    { status, headers: status === 405 ? { ...headers, Allow: "POST" } : headers },
+  );
 }
 
 function upstreamStatus(error: unknown): number {
+  if (error instanceof TestAccessError) {
+    return [401, 403, 429, 502, 503].includes(error.status) ? error.status : 502;
+  }
   if (error instanceof MoodleTimeoutError) return 504;
   if (error instanceof MoodleUnavailableError) return 503;
   if (error instanceof MoodleHttpError) {
@@ -57,7 +65,7 @@ function upstreamStatus(error: unknown): number {
   return 502;
 }
 
-/** Server action implementation, intentionally not registered until #7/#8 are safe. */
+/** Server action; callers must supply an authorized, request-scoped dataset. */
 export function createDiAction({ authorize, now = () => new Date() }: Dependencies) {
   return async ({ request }: { request: Request }): Promise<Response> => {
     const start = performance.now();

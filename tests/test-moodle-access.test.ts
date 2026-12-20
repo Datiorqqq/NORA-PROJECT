@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { qaActionHosts } from "../qa-action-origins";
 import {
   createTestMoodleAccess,
   getTestMoodleAccess,
@@ -35,9 +36,21 @@ function get(cookie?: string) {
   });
 }
 
-function setup(configuredToken = tokenA) {
+function setup(configuredToken = tokenA, extraCourse = false) {
   let time = 1_000_000;
   let revoked = false;
+  let assignmentResponse: unknown = {
+    courses: [
+      {
+        id: 1,
+        assignments: [
+          { id: 15, course: 1, name: "Lab", duedate: 1797336000, intro: "Private HTML" },
+          { id: 16, course: 1, name: "Reading", duedate: 0 },
+        ],
+      },
+    ],
+    warnings: [],
+  };
   const fetcher = vi.fn<typeof fetch>(async (url, init) => {
     expect(url).toBe("https://e-test.lnu.edu.ua/webservice/rest/server.php");
     expect(init?.method).toBe("POST");
@@ -52,9 +65,18 @@ function setup(configuredToken = tokenA) {
     if (params.get("wsfunction") === "core_webservice_get_site_info") {
       return Response.json({ userid: id, token });
     }
+    if (params.get("wsfunction") === "mod_assign_get_assignments") {
+      expect(params.getAll("courseids[0]")).toEqual([String(id)]);
+      expect(params.get("courseids[1]")).toBe(extraCourse ? "3" : null);
+      expect(params.has("userid")).toBe(false);
+      return Response.json(assignmentResponse);
+    }
     expect(params.get("wsfunction")).toBe("core_enrol_get_users_courses");
     expect(params.get("userid")).toBe(String(id));
-    return Response.json([{ id, fullname: "Course " + id, private: token }]);
+    return Response.json([
+      { id, fullname: "Course " + id, private: token },
+      ...(extraCourse ? [{ id: 3, fullname: "Course 3" }] : []),
+    ]);
   });
   const access = createTestMoodleAccess({
     secret,
@@ -68,12 +90,93 @@ function setup(configuredToken = tokenA) {
   return {
     access,
     fetcher,
+    setAssignments: (response: unknown) => (assignmentResponse = response),
     expire: () => (time += 15 * 60 * 1000),
     revoke: () => (revoked = true),
   };
 }
 
 describe("isolated test Moodle session", () => {
+  it("allows only the exact preview hostname in its Railway environment", () => {
+    const preview = "thriving-radiance-pr-55.up.railway.app";
+    for (const environment of [undefined, "production", "pr-56", "pr-57"]) {
+      expect(qaActionHosts(environment)).not.toContain(preview);
+    }
+    expect(qaActionHosts("pr-55")).toEqual([...qaActionHosts("production"), preview]);
+    expect(qaActionHosts("pr-56")).toEqual([
+      ...qaActionHosts("production"),
+      "thriving-radiance-pr-56.up.railway.app",
+    ]);
+  });
+
+  it("allows the PR 57 preview hostname only in pr-57", () => {
+    const preview = "thriving-radiance-pr-57.up.railway.app";
+    expect(qaActionHosts("pr-57")).toEqual([...qaActionHosts("production"), preview]);
+    expect(qaActionHosts("pr-56")).not.toContain(preview);
+    expect(qaActionHosts("production")).not.toContain(preview);
+  });
+
+  it("loads only assignments for an enrolled course and normalizes deadlines", async () => {
+    const { access, fetcher } = setup();
+    await expect(access.loadCourse(get(), "1")).rejects.toMatchObject({ status: 401 });
+    expect(fetcher).not.toHaveBeenCalled();
+    const session = await access.login(login());
+    const request = get(session.cookie);
+    await expect(access.loadCourse(request, "2")).rejects.toMatchObject({ status: 404 });
+    expect(fetcher.mock.calls).toHaveLength(3);
+    const result = await access.loadCourse(request, "1");
+    expect(result.assignments).toEqual([
+      {
+        courseId: "1",
+        assignmentId: "15",
+        title: "Lab",
+        dueAtUtc: "2026-12-15T12:00:00.000Z",
+        sourceUrl: null,
+        submissionState: "unknown",
+      },
+      expect.objectContaining({ title: "Reading", dueAtUtc: null }),
+    ]);
+    expect(JSON.stringify(result)).not.toContain("Private HTML");
+  });
+
+  it("reports Moodle warnings without displaying raw details, and rejects a mismatched course", async () => {
+    const { access, setAssignments } = setup();
+    const session = await access.login(login());
+    const request = get(session.cookie);
+    setAssignments({ courses: [], warnings: [{ message: "upstream details" }] });
+    await expect(access.loadCourse(request, "1")).resolves.toMatchObject({
+      assignments: [],
+      partial: true,
+    });
+    setAssignments({ courses: [{ id: 2, assignments: [] }], warnings: [] });
+    await expect(access.loadCourse(request, "1")).rejects.toMatchObject({ status: 502 });
+  });
+
+  it("batches enrolled courses and rejects assignments from an unrequested course", async () => {
+    const { access, fetcher, setAssignments } = setup(tokenA, true);
+    await expect(access.loadOverview(get())).rejects.toMatchObject({ status: 401 });
+    await expect(access.loadDiDataset(get())).rejects.toMatchObject({ status: 401 });
+    expect(fetcher).not.toHaveBeenCalled();
+    const session = await access.login(login());
+    const request = get(session.cookie);
+    setAssignments({
+      courses: [
+        { id: 3, assignments: [{ id: 15, course: 3, name: "Lab &amp; workshop", duedate: 0 }] },
+      ],
+      warnings: [{ message: "Course 1 unavailable" }],
+    });
+    await expect(access.loadOverview(request)).resolves.toMatchObject({
+      assignments: [{ title: "Lab & workshop", courseId: "3" }],
+      partial: true,
+    });
+    const dataset = await access.loadDiDataset(request);
+    expect(dataset.omittedCount).toBe(1);
+    expect(dataset.assignments).toHaveLength(1);
+    expect(JSON.stringify(dataset)).not.toContain("Course 1 unavailable");
+    setAssignments({ courses: [{ id: 2, assignments: [] }], warnings: [] });
+    await expect(access.loadDiDataset(request)).rejects.toMatchObject({ status: 502 });
+  });
+
   it("authenticates QA visitors and uses only the configured Moodle token", async () => {
     const { access } = setup();
     const a = await access.login(login());

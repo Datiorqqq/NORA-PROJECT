@@ -1,60 +1,76 @@
+import { getRequiredServerEnv } from "../env";
 import {
   MoodleDataError,
-  MoodleTimeoutError,
   MoodleHttpError,
+  MoodleInvalidUrlError,
+  MoodleTimeoutError,
   MoodleUnavailableError,
 } from "./errors";
-import axios, { AxiosError } from "axios";
-export function getEnv(name: string): string {
-  const variable = process.env[name];
 
-  if (!variable) {
-    throw new Error(`missing env var: ${name}`);
-  }
-  return variable;
-}
-
-const token = getEnv("MOODLE_TOKEN");
+type MoodleOperation =
+  "core_webservice_get_site_info" | "core_enrol_get_users_courses" | "mod_assign_get_assignments";
 
 export async function callMoodle<T>(
-  wsfunction: string,
+  token: string,
+  operation: MoodleOperation,
   extraParams: Record<string, number | number[]> = {},
 ): Promise<T> {
-  const url = getEnv("MOODLE_URL") + "/webservice/rest/server.php";
-  const params = new URLSearchParams();
-  params.append("wstoken", token);
-  params.append("wsfunction", wsfunction);
-  params.append("moodlewsrestformat", "json");
+  const baseUrl = getRequiredServerEnv("MOODLE_BASE_URL");
+  let endpoint: URL;
+  try {
+    endpoint = new URL(baseUrl);
+  } catch {
+    throw new MoodleInvalidUrlError();
+  }
+  if (
+    endpoint.protocol !== "https:" ||
+    endpoint.username ||
+    endpoint.password ||
+    endpoint.search ||
+    endpoint.hash
+  ) {
+    throw new MoodleInvalidUrlError();
+  }
+  endpoint.pathname = endpoint.pathname.replace(/\/+$/, "") + "/webservice/rest/server.php";
 
+  const body = new URLSearchParams({
+    wstoken: token,
+    wsfunction: operation,
+    moodlewsrestformat: "json",
+  });
   for (const [key, value] of Object.entries(extraParams)) {
     if (Array.isArray(value)) {
-      for (let i = 0; i < value.length; i++) {
-        params.append(`${key}[${i}]`, String(value[i]));
-      }
-    } else params.append(key, String(value));
-  }
-
-  let response;
-  try {
-    response = await axios.post(url, params, { timeout: 5000 });
-  } catch (error) {
-    if (error instanceof AxiosError) {
-      switch (error.code) {
-        case "ECONNABORTED":
-        case "ETIMEDOUT":
-          throw new MoodleTimeoutError(wsfunction, error);
-        default:
-          if (error.response) {
-            throw new MoodleHttpError(wsfunction, error.response.status);
-          }
-      }
+      value.forEach((item, index) => body.set(`${key}[${index}]`, String(item)));
+    } else {
+      body.set(key, String(value));
     }
-    throw new MoodleUnavailableError(wsfunction, error);
   }
-  const data = response.data;
 
-  if (data.exception) {
-    throw new MoodleDataError(data.errorcode, data.message);
+  const signal = AbortSignal.timeout(5_000);
+  let response: Response;
+  try {
+    response = await fetch(endpoint, { method: "POST", body, redirect: "error", signal });
+  } catch {
+    if (signal.aborted) throw new MoodleTimeoutError(operation);
+    throw new MoodleUnavailableError(operation);
   }
-  return data as T;
+  if (!response.ok) throw new MoodleHttpError(operation, response.status);
+
+  let value: unknown;
+  try {
+    value = await response.json();
+  } catch {
+    if (signal.aborted) throw new MoodleTimeoutError(operation);
+    throw new MoodleDataError();
+  }
+  if (value === null || typeof value !== "object") throw new MoodleDataError();
+  if ("exception" in value || "errorcode" in value) {
+    const code = "errorcode" in value ? value.errorcode : undefined;
+    throw new MoodleDataError(
+      code === "invalidtoken" || code === "accessexception" || code === "webservice_access_exception"
+        ? code
+        : "unknown",
+    );
+  }
+  return value as T;
 }
