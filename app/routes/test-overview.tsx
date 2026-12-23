@@ -4,7 +4,7 @@ import {
   TestAccessError,
   testPrivateHeaders,
 } from "../.server/test-moodle-access";
-import { compareDeadlines } from "../.server/di/sort-helpers";
+import { runLocalDi } from "../.server/di/engine";
 import type { Route } from "./+types/test-overview";
 import { TestNavigation } from "./test-navigation";
 import { kyivDeadline } from "./test-deadline-format";
@@ -20,23 +20,27 @@ export function meta() {
 export async function loader({ request }: Route.LoaderArgs) {
   try {
     const { courses, assignments, partial } = await getTestMoodleAccess().loadOverview(request);
-    const now = Date.now();
+    const asOfUtc = new Date(Date.now()).toISOString();
     const titles = new Map(courses.map(({ id, title }) => [String(id), title]));
-    const deadlines = assignments
-      .flatMap((item) => {
-        if (!item.dueAtUtc) return [];
-        const dueAt = Date.parse(item.dueAtUtc);
-        return dueAt >= now ? [{ item, dueAt, dueAtUtc: item.dueAtUtc }] : [];
-      })
-      .sort((left, right) => compareDeadlines(left, right))
-      .slice(0, 5)
-      .map(({ item, dueAtUtc }) => ({
-        courseId: item.courseId,
-        courseTitle: titles.get(item.courseId),
-        assignmentId: item.assignmentId,
-        title: item.title,
-        dueAtUtc,
-      }));
+    const result = runLocalDi({
+      assignments,
+      asOfUtc,
+      timezone: "Europe/Kyiv",
+      query: { operation: "upcoming", limit: 5 },
+    });
+    const deadlines = result.items.flatMap((item) =>
+      item.dueAtUtc
+        ? [
+            {
+              courseId: item.courseId,
+              courseTitle: titles.get(item.courseId),
+              assignmentId: item.assignmentId,
+              title: item.title,
+              dueAtUtc: item.dueAtUtc,
+            },
+          ]
+        : [],
+    );
     return data({ deadlines, partial, error: null }, { headers: testPrivateHeaders });
   } catch (error) {
     const status = error instanceof TestAccessError ? error.status : 503;

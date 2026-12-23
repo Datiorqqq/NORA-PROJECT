@@ -155,6 +155,7 @@ describe("isolated test Moodle session", () => {
   it("batches enrolled courses and rejects assignments from an unrequested course", async () => {
     const { access, fetcher, setAssignments } = setup(tokenA, true);
     await expect(access.loadOverview(get())).rejects.toMatchObject({ status: 401 });
+    await expect(access.loadDiDataset(get())).rejects.toMatchObject({ status: 401 });
     expect(fetcher).not.toHaveBeenCalled();
     const session = await access.login(login());
     const request = get(session.cookie);
@@ -168,8 +169,12 @@ describe("isolated test Moodle session", () => {
       assignments: [{ title: "Lab & workshop", courseId: "3" }],
       partial: true,
     });
+    const dataset = await access.loadDiDataset(request);
+    expect(dataset.omittedCount).toBe(1);
+    expect(dataset.assignments).toHaveLength(1);
+    expect(JSON.stringify(dataset)).not.toContain("Course 1 unavailable");
     setAssignments({ courses: [{ id: 2, assignments: [] }], warnings: [] });
-    await expect(access.loadOverview(request)).rejects.toMatchObject({ status: 502 });
+    await expect(access.loadDiDataset(request)).rejects.toMatchObject({ status: 502 });
   });
 
   it("authenticates QA visitors and uses only the configured Moodle token", async () => {

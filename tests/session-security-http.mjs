@@ -142,6 +142,17 @@ test("public QA has no Basic challenge and rejects missing or invalid invitation
     assert.ok(response.headers.get("Cache-Control")?.includes("no-store"));
   }
   await check("/test/courses", {}, 401);
+  await check("/test/di/query", {}, 405, { error: "method_not_allowed" });
+  await check(
+    "/test/di/query",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "upcoming" }),
+    },
+    401,
+    { error: "unauthorized" },
+  );
 });
 
 test(
@@ -190,6 +201,47 @@ test(
     const count = page.match(/Курсів:\s*(?:<!--.*?-->)?([1-9][0-9]*)/);
     assert.ok(count, "Real test account returned no courses");
     console.info("Live HTTP test: own courses returned:", Number(count[1]));
+    const query = (payload) =>
+      fetch(baseUrl + "/test/di/query", {
+        method: "POST",
+        headers: { Cookie: cookie, "Content-Type": "application/json", Origin: baseUrl },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(25000),
+      });
+    const facts = [];
+    for (const kind of ["past_deadlines", "upcoming"]) {
+      const result = JSON.parse(await checkPrivate(await query({ kind }), 200));
+      assert.equal(result.operation, kind);
+      assert.equal(result.source, "moodle");
+      assert.ok(["ok", "insufficient_data"].includes(result.status));
+      assert.ok(Array.isArray(result.items));
+      assert.ok(result.appliedRules.length > 0);
+      for (const item of result.items) {
+        assert.equal(item.submissionState, "unknown");
+        assert.ok(item.dueAtUtc);
+        assert.ok(
+          kind === "upcoming"
+            ? Date.parse(item.dueAtUtc) >= Date.parse(result.asOfUtc)
+            : Date.parse(item.dueAtUtc) < Date.parse(result.asOfUtc),
+        );
+      }
+      if (result.warnings.some((warning) => warning.startsWith("moodle_omitted:"))) {
+        assert.equal(result.status, "insufficient_data");
+      }
+      facts.push(result);
+    }
+    const dated = facts.reduce((sum, result) => sum + result.items.length, 0);
+    assert.ok(dated > 0, "No real dated assignments reached DI");
+    console.info("Live HTTP DI: dated assignments:", dated, "status:", facts[0].status);
+    await checkPrivate(await query({ kind: "upcoming", studentId: identity }), 400);
+    const overview = await checkPrivate(
+      await fetch(baseUrl + "/test/overview", {
+        headers: { Cookie: cookie },
+        signal: AbortSignal.timeout(25000),
+      }),
+      200,
+    );
+    assert.ok(overview.includes("Найближчі дедлайни"));
     await checkPrivate(
       await fetch(baseUrl + "/api/session-check", { method: "POST", headers: { Cookie: cookie } }),
       401,
@@ -204,6 +256,7 @@ test(
       303,
     );
     await checkPrivate(await fetch(baseUrl + path, { headers: { Cookie: cookie } }), 401);
+    await checkPrivate(await query({ kind: "upcoming" }), 401);
     const grant = grantCookie.split(";")[0];
     const home = await checkPrivate(
       await fetch(baseUrl + "/", { headers: { Cookie: grant } }),

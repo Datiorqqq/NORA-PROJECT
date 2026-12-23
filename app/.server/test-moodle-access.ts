@@ -4,7 +4,8 @@ import { qaActionHosts } from "../../qa-action-origins";
 import type { DiAssignment } from "./di/types";
 import { getRequiredServerEnv } from "./env";
 
-const ENDPOINT = "https://e-test.lnu.edu.ua/webservice/rest/server.php";
+export const TEST_MOODLE_ORIGIN = "https://e-test.lnu.edu.ua";
+const ENDPOINT = TEST_MOODLE_ORIGIN + "/webservice/rest/server.php";
 const ORIGINS = qaActionHosts(process.env.RAILWAY_ENVIRONMENT_NAME).map(
   (host) => `https://${host}`,
 );
@@ -142,9 +143,9 @@ async function courseAssignments(token: string, courseIds: number[], fetcher: ty
     }
     return parseAssignments(course.id, course.assignments);
   });
-  const partial = value.warnings.length > 0;
-  if (requested.size && !partial) throw new TestAccessError(502);
-  return { assignments, partial };
+  const omittedCount = value.warnings.length;
+  if (requested.size && !omittedCount) throw new TestAccessError(502);
+  return { assignments, omittedCount };
 }
 
 function parseAssignments(courseId: number, rows: unknown[]) {
@@ -364,13 +365,14 @@ export function createTestMoodleAccess({
     return withCourses(request, async (courses) => {
       const course = courses.find((item) => String(item.id) === courseId);
       if (!course) throw new TestAccessError(404);
-      return { course, ...(await courseAssignments(token, [course.id], fetcher)) };
+      const { assignments, omittedCount } = await courseAssignments(token, [course.id], fetcher);
+      return { course, assignments, partial: omittedCount > 0 };
     });
   }
 
-  function loadOverview(request: Request) {
+  function loadDiDataset(request: Request) {
     return withCourses(request, async (courses) => {
-      if (!courses.length) return { courses, assignments: [], partial: false };
+      if (!courses.length) return { courses, assignments: [], omittedCount: 0 };
       const result = await courseAssignments(
         token,
         courses.map(({ id }) => id),
@@ -380,7 +382,12 @@ export function createTestMoodleAccess({
     });
   }
 
-  return { login, hasSession, hasGrant, post, load, loadCourse, loadOverview };
+  async function loadOverview(request: Request) {
+    const { courses, assignments, omittedCount } = await loadDiDataset(request);
+    return { courses, assignments, partial: omittedCount > 0 };
+  }
+
+  return { login, hasSession, hasGrant, post, load, loadCourse, loadOverview, loadDiDataset };
 }
 
 export function testLoginResponse(result: {
