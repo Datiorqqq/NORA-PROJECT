@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mapAssignment, dueDateToUTC } from "../app/.server/moodle/mappers";
 import type { MoodleAssignment } from "../app/.server/moodle/types";
 import { buildSourceUrl } from "../app/.server/moodle/mappers";
-import { MoodleInvalidUrlError } from "../app/.server/moodle/errors";
+import { MoodleInvalidUrlError, MoodleDataError } from "../app/.server/moodle/errors";
 describe("dueDateToUtc", () => {
   it("returns null when duedate is 0", () => {
     expect(dueDateToUTC(0)).toBeNull();
@@ -45,12 +45,22 @@ describe("mapAssignment", () => {
     expect(result.submissionState).toBe("unknown");
     expect(result.sourceUrl).toBe("https://moodle.example/mod/assign/view.php?id=1");
   });
+  it("rejects an id with value 0", () => {
+    expect(() => mapAssignment({ ...raw, id: 0 }, moodleUrl)).toThrow(MoodleDataError);
+  });
+  it("rejects an cmid with value 0", () => {
+    expect(() => mapAssignment({ ...raw, cmid: 0 }, moodleUrl)).toThrow(MoodleDataError);
+  });
+  it("rejects an course with value 0", () => {
+    expect(() => mapAssignment({ ...raw, course: 0 }, moodleUrl)).toThrow(MoodleDataError);
+  });
+  it("rejects an id without a value", () => {
+    expect(() => mapAssignment({ ...raw, id: undefined } as never, moodleUrl)).toThrow(
+      MoodleDataError,
+    );
+  });
 });
-it("builds the assignment url", () => {
-  expect(buildSourceUrl("https://moodle.example", 5)).toBe(
-    "https://moodle.example/mod/assign/view.php?id=5",
-  );
-});
+
 describe("buildSourceUrl", () => {
   it("builds the assignment url", () => {
     expect(buildSourceUrl("https://moodle.example", 5)).toBe(
