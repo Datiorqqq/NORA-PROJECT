@@ -18,23 +18,18 @@ describe("getOwnUserId", () => {
     expect(result).toBe(111502);
     expect(callMoodle).toHaveBeenCalledWith("core_webservice_get_site_info");
   });
-  it("never asks for courses of another user sharing the same course", async () => {
-    const studentA = 111;
-    const studentB = 222;
-
-    // токен належить студенту A, тож Moodle каже, що ми A
+  it("asks Moodle who the student is on every call", async () => {
     vi.mocked(callMoodle)
-      .mockResolvedValueOnce({ userid: studentA } as never)
-      .mockResolvedValueOnce([{ id: 11 }] as never);
+      .mockResolvedValueOnce({ userid: 111 })
+      .mockResolvedValueOnce([{ id: 11 }])
+      .mockResolvedValueOnce({ userid: 222 })
+      .mockResolvedValueOnce([{ id: 11 }]);
 
     await getOwnCourses();
+    await getOwnCourses();
 
-    expect(callMoodle).toHaveBeenCalledWith("core_enrol_get_users_courses", {
-      userid: studentA,
-    });
-    expect(callMoodle).not.toHaveBeenCalledWith("core_enrol_get_users_courses", {
-      userid: studentB,
-    });
+    expect(callMoodle).toHaveBeenNthCalledWith(2, "core_enrol_get_users_courses", { userid: 111 });
+    expect(callMoodle).toHaveBeenNthCalledWith(4, "core_enrol_get_users_courses", { userid: 222 });
   });
 });
 describe("getOwnCourses", () => {

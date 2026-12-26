@@ -53,7 +53,9 @@ export async function callMoodle<T>(
     throw new MoodleUnavailableError(wsfunction, error);
   }
   const data = response.data;
-
+  if (!data || typeof data !== "object") {
+    throw new MoodleDataError("invalidresponse", "Moodle returned an unexpected response");
+  }
   if (data.exception) {
     throw new MoodleDataError(data.errorcode, data.message);
   }

@@ -36,6 +36,8 @@ export interface MoodleSiteInfo {
 export interface MoodleWarning {
   warningcode: string;
   message: string;
+  item?: string;
+  itemid?: number;
 }
 export interface MoodleAssignmentResult {
   assignments: MoodleAssignment[];

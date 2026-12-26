@@ -6,6 +6,7 @@ import type {
   MoodleAssignmentResult,
   MoodleAssignment,
 } from "./types";
+import { MoodleDataError } from "./errors";
 
 export async function getOwnUserId(): Promise<number> {
   const siteInfo = await callMoodle<MoodleSiteInfo>("core_webservice_get_site_info");
@@ -28,7 +29,9 @@ export async function getOwnAssignments(): Promise<MoodleAssignmentResult> {
     const response = await callMoodle<MoodleAssignmentResponse>("mod_assign_get_assignments", {
       courseids: courseId,
     });
-
+    if (!Array.isArray(response.courses)) {
+      throw new MoodleDataError("invalidresponse", "Moodle returned no courses list");
+    }
     const assignments: MoodleAssignment[] = [];
     for (const course of response.courses) {
       for (const assignment of course.assignments) {
