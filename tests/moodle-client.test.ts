@@ -20,10 +20,12 @@ import {
   MoodleHttpError,
   MoodleTimeoutError,
   MoodleUnavailableError,
+  MoodleInvalidUrlError,
 } from "../app/.server/moodle/errors";
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.unstubAllEnvs();
 });
 describe("callMoodle", () => {
   it("returns response.data on success", async () => {
@@ -70,5 +72,14 @@ describe("callMoodle", () => {
     await expect(callMoodle("core_webservice_get_site_info")).rejects.toThrow(
       MoodleUnavailableError,
     );
+  });
+  it("does not send the token over http", async () => {
+    vi.stubEnv("MOODLE_URL", "http://moodle.example");
+
+    await expect(callMoodle("core_webservice_get_site_info")).rejects.toThrow(
+      MoodleInvalidUrlError,
+    );
+
+    expect(axios.post).not.toHaveBeenCalled();
   });
 });

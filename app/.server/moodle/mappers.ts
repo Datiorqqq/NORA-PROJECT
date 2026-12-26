@@ -1,6 +1,7 @@
 import type { MoodleAssignment } from "./types";
 import type { DiAssignment } from "../di/types.ts";
-import { MoodleDataError, MoodleInvalidUrlError } from "./errors";
+import { MoodleDataError } from "./errors";
+import { parseMoodleUrl } from "./moodleUrl";
 
 export function dueDateToUTC(duedate: number | null | undefined): string | null {
   if (!duedate) {
@@ -30,14 +31,6 @@ export function mapAssignment(a: MoodleAssignment, moodleUrl: string): DiAssignm
 }
 
 export function buildSourceUrl(moodleUrl: string, cmid: number): string {
-  let base: URL;
-  try {
-    base = new URL(moodleUrl);
-  } catch {
-    throw new MoodleInvalidUrlError();
-  }
-  if (base.protocol !== "https:") {
-    throw new MoodleInvalidUrlError();
-  }
+  const base = parseMoodleUrl(moodleUrl);
   return `${base.origin}/mod/assign/view.php?id=${cmid}`;
 }

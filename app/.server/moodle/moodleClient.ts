@@ -5,6 +5,7 @@ import {
   MoodleUnavailableError,
 } from "./errors";
 import axios, { AxiosError } from "axios";
+import { parseMoodleUrl } from "./moodleUrl";
 export function getEnv(name: string): string {
   const variable = process.env[name];
 
@@ -14,13 +15,13 @@ export function getEnv(name: string): string {
   return variable;
 }
 
-const token = getEnv("MOODLE_TOKEN");
-
 export async function callMoodle<T>(
   wsfunction: string,
   extraParams: Record<string, number | number[]> = {},
 ): Promise<T> {
-  const url = getEnv("MOODLE_URL") + "/webservice/rest/server.php";
+  const token = getEnv("MOODLE_TOKEN");
+  const base = parseMoodleUrl(getEnv("MOODLE_URL"));
+  const url = base.origin + "/webservice/rest/server.php";
   const params = new URLSearchParams();
   params.append("wstoken", token);
   params.append("wsfunction", wsfunction);
@@ -36,7 +37,7 @@ export async function callMoodle<T>(
 
   let response;
   try {
-    response = await axios.post(url, params, { timeout: 5000 });
+    response = await axios.post(url, params, { timeout: 5000, maxRedirects: 0 });
   } catch (error) {
     if (error instanceof AxiosError) {
       switch (error.code) {
