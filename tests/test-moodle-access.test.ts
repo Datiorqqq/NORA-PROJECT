@@ -109,6 +109,13 @@ describe("isolated test Moodle session", () => {
     ]);
   });
 
+  it("allows the PR 59 preview hostname only in pr-59", () => {
+    const preview = "thriving-radiance-pr-59.up.railway.app";
+    expect(qaActionHosts("pr-59")).toEqual([...qaActionHosts("production"), preview]);
+    expect(qaActionHosts("pr-57")).not.toContain(preview);
+    expect(qaActionHosts("production")).not.toContain(preview);
+  });
+
   it("allows the PR 57 preview hostname only in pr-57", () => {
     const preview = "thriving-radiance-pr-57.up.railway.app";
     expect(qaActionHosts("pr-57")).toEqual([...qaActionHosts("production"), preview]);
