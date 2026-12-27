@@ -5,6 +5,7 @@ export default [
   route("health", "routes/health.ts"),
   route("test/login", "routes/test-login.ts"),
   route("test/overview", "routes/test-overview.tsx"),
+  route("test/di/query", "routes/test-di-query.ts"),
   route("test/deadlines", "routes/test-deadlines.tsx"),
   route("test/courses", "routes/test-courses.tsx"),
   route("test/courses/:courseId", "routes/test-course.tsx"),

@@ -35,3 +35,15 @@ jobs:
           NORA_MOODLE_LIVE: "1"
           MOODLE_TOKEN: ${{ secrets.MOODLE_TOKEN }}
         run: node --test tests/session-security-http.mjs
+      - name: Authorized Moodle read-only integration
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feat/30-di-route'
+        env:
+          NORA_MOODLE_LIVE: "1"
+          MOODLE_TOKEN: ${{ secrets.MOODLE_TOKEN }}
+        run: node_modules/.bin/vitest run tests/moodle-live.test.ts
+      - name: Live QA Moodle to DI HTTP regression
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feat/30-di-route'
+        env:
+          NORA_MOODLE_LIVE: "1"
+          MOODLE_TOKEN: ${{ secrets.MOODLE_TOKEN }}
+        run: node --test --test-name-pattern="real test Moodle token" tests/session-security-http.mjs
