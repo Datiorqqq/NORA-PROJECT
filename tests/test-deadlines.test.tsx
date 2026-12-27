@@ -47,7 +47,7 @@ afterEach(() => vi.restoreAllMocks());
 
 it("returns both past and upcoming dated Moodle work in order", async () => {
   useMoodle();
-  const result = await load();
+  const result = await load("?period=all");
   expect(result.data.deadlines?.map(({ title }) => title)).toEqual([
     "Минуле завдання",
     "Завдання зі статистики",
@@ -87,4 +87,27 @@ it("redirects a missing or expired QA session to sign-in", async () => {
     },
   });
   await expect(load()).rejects.toMatchObject({ status: 302 });
+});
+
+it("defaults to upcoming and preserves both filters in the empty state", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-16T00:00:00Z"));
+  useMoodle();
+  expect((await load()).data.deadlines?.map(({ title }) => title)).toEqual([
+    "Завдання зі статистики",
+    "Майбутнє завдання",
+  ]);
+  expect((await load("?course=1&period=all")).data.deadlines?.map(({ title }) => title)).toEqual([
+    "Минуле завдання",
+    "Майбутнє завдання",
+  ]);
+  const { data } = await load("?course=3&period=upcoming");
+  const props = { loaderData: data } as Parameters<typeof TestDeadlines>[0];
+  const router = createMemoryRouter(
+    [{ path: "/test/deadlines", element: <TestDeadlines {...props} /> }],
+    { initialEntries: ["/test/deadlines?course=3&period=upcoming"] },
+  );
+  const html = renderToStaticMarkup(<RouterProvider router={router} />);
+  expect(html).toContain("Майбутніх дедлайнів серед доступних завдань немає.");
+  expect(html).toContain('href="/test/deadlines?period=all&amp;course=3"');
+  expect(html).toContain('name="period" value="upcoming"');
 });

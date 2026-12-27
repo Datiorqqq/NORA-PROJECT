@@ -20,14 +20,19 @@ export function meta() {
 export async function loader({ request }: Route.LoaderArgs) {
   try {
     const { courses, assignments, partial } = await getTestMoodleAccess().loadOverview(request);
-    const requestedCourse = new URL(request.url).searchParams.get("course");
+    const params = new URL(request.url).searchParams;
+    const requestedCourse = params.get("course");
+    const period = params.get("period") === "all" ? "all" : "upcoming";
+    const now = Date.now();
     const titles = new Map(courses.map(({ id, title }) => [String(id), title]));
     const selectedCourse = requestedCourse && titles.has(requestedCourse) ? requestedCourse : "";
     const deadlines = assignments
       .flatMap((item) => {
         const { courseId, dueAtUtc } = item;
         if (!dueAtUtc || (selectedCourse && courseId !== selectedCourse)) return [];
-        return [{ item, dueAtUtc, dueAt: Date.parse(dueAtUtc) }];
+        const dueAt = Date.parse(dueAtUtc);
+        if (!Number.isFinite(dueAt) || (period === "upcoming" && dueAt < now)) return [];
+        return [{ item, dueAtUtc, dueAt }];
       })
       .sort((left, right) => compareDeadlines(left, right))
       .map(({ item, dueAtUtc }) => ({
@@ -39,7 +44,7 @@ export async function loader({ request }: Route.LoaderArgs) {
       }));
 
     return data(
-      { courses, selectedCourse, deadlines, partial, error: null },
+      { courses, selectedCourse, period, deadlines, partial, error: null },
       {
         headers: testPrivateHeaders,
       },
@@ -51,6 +56,7 @@ export async function loader({ request }: Route.LoaderArgs) {
       {
         courses: [],
         selectedCourse: "",
+        period: "upcoming",
         deadlines: null,
         partial: false,
         error:
@@ -64,7 +70,13 @@ export async function loader({ request }: Route.LoaderArgs) {
 }
 
 export default function TestDeadlines({ loaderData }: Route.ComponentProps) {
-  const { courses, selectedCourse, deadlines, partial, error } = loaderData;
+  const { courses, selectedCourse, period, deadlines, partial, error } = loaderData;
+  const filterUrl = (nextPeriod: "upcoming" | "all") =>
+    "?" +
+    new URLSearchParams({
+      period: nextPeriod,
+      ...(selectedCourse ? { course: selectedCourse } : {}),
+    });
 
   return (
     <main className="nora-login test-courses-page">
@@ -74,8 +86,22 @@ export default function TestDeadlines({ loaderData }: Route.ComponentProps) {
         <h1 id="test-deadlines-title">Дедлайни</h1>
         {error ? <p role="alert">{error}</p> : null}
         {partial ? <p role="status">Moodle повернув неповний список завдань.</p> : null}
+        {deadlines !== null ? (
+          <nav className="test-deadline-period" aria-label="Період дедлайнів">
+            <Link
+              to={filterUrl("upcoming")}
+              aria-current={period === "upcoming" ? "true" : undefined}
+            >
+              Майбутні
+            </Link>
+            <Link to={filterUrl("all")} aria-current={period === "all" ? "true" : undefined}>
+              Усі
+            </Link>
+          </nav>
+        ) : null}
         {courses.length ? (
           <Form method="get" className="test-courses-search">
+            <input type="hidden" name="period" value={period} />
             <label htmlFor="test-deadline-course">Курс</label>
             <div className="test-courses-search-controls">
               <select
@@ -118,11 +144,16 @@ export default function TestDeadlines({ loaderData }: Route.ComponentProps) {
           </>
         ) : deadlines ? (
           <p>
-            {partial
-              ? "Серед доступних завдань немає дедлайнів."
-              : selectedCourse
-                ? "У цьому курсі немає дедлайнів."
-                : "У ваших курсах немає дедлайнів."}
+            {period === "upcoming"
+              ? "Майбутніх дедлайнів серед доступних завдань немає. "
+              : partial
+                ? "Серед доступних завдань немає дедлайнів."
+                : selectedCourse
+                  ? "У цьому курсі немає дедлайнів."
+                  : "У ваших курсах немає дедлайнів."}
+            {period === "upcoming" ? (
+              <Link to={filterUrl("all")}>Показати всі дедлайни</Link>
+            ) : null}
           </p>
         ) : null}
       </section>

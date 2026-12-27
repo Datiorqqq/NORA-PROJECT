@@ -167,3 +167,31 @@
 .test-overview-deadlines time {
   align-self: flex-start;
 }
+
+.test-deadline-period {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--canvas);
+}
+
+.test-deadline-period a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+
+.test-deadline-period [aria-current="true"] {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+  font-weight: 700;
+}
