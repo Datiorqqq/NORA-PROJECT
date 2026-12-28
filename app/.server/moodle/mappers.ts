@@ -1,6 +1,6 @@
 import type { MoodleAssignment } from "./types";
 import type { DiAssignment } from "../di/types.ts";
-import { MoodleInvalidUrlError } from "./errors";
+import { MoodleDataError, MoodleInvalidUrlError } from "./errors";
 
 export function dueDateToUTC(duedate: number | null | undefined): string | null {
   if (!duedate) {
@@ -10,6 +10,12 @@ export function dueDateToUTC(duedate: number | null | undefined): string | null 
 }
 
 export function mapAssignment(a: MoodleAssignment, moodleUrl: string): DiAssignment {
+  if (!Number.isSafeInteger(a.id) || a.id <= 0) {
+    throw new MoodleDataError();
+  }
+  if (!Number.isSafeInteger(a.cmid) || a.cmid <= 0) {
+    throw new MoodleDataError();
+  }
   return {
     courseId: String(a.course),
     assignmentId: String(a.id),
