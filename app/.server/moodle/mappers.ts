@@ -11,10 +11,10 @@ export function dueDateToUTC(duedate: number | null | undefined): string | null 
 
 export function mapAssignment(a: MoodleAssignment, moodleUrl: string): DiAssignment {
   if (!Number.isSafeInteger(a.id) || a.id <= 0) {
-    throw new MoodleDataError("invalidassignment", "id has no valid value");
+    throw new MoodleDataError("invalidassignment");
   }
   if (!Number.isSafeInteger(a.cmid) || a.cmid <= 0) {
-    throw new MoodleDataError("invalidcmid", "cmid has no valid value");
+    throw new MoodleDataError("invalidcmid");
   }
   return {
     courseId: String(a.course),
