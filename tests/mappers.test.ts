@@ -53,6 +53,15 @@ describe("mapAssignment", () => {
   );
 
   it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, undefined])(
+    "rejects an invalid course id (%s)",
+    (course) => {
+      expect(() => mapAssignment({ ...raw, course: course as number }, moodleUrl)).toThrow(
+        MoodleDataError,
+      );
+    },
+  );
+
+  it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, undefined])(
     "rejects an invalid course module id (%s)",
     (cmid) => {
       expect(() => mapAssignment({ ...raw, cmid: cmid as number }, moodleUrl)).toThrow(

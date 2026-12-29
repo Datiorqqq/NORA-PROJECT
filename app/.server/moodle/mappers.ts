@@ -13,6 +13,9 @@ export function mapAssignment(a: MoodleAssignment, moodleUrl: string): DiAssignm
   if (!Number.isSafeInteger(a.id) || a.id <= 0) {
     throw new MoodleDataError();
   }
+  if (!Number.isSafeInteger(a.course) || a.course <= 0) {
+    throw new MoodleDataError();
+  }
   if (!Number.isSafeInteger(a.cmid) || a.cmid <= 0) {
     throw new MoodleDataError();
   }
