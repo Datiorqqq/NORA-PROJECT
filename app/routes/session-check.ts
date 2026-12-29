@@ -1,24 +1,14 @@
-import type { Route } from "./+types/session-check";
-import { MissingServerConfigurationError } from "../.server/env";
-import { getStudentId } from "../.server/session";
+import { authResponse, methodNotAllowed, requireStudentSession } from "../.server/session";
+import { privateHeaders } from "../.server/auth/student-auth";
 
-const headers = { "Cache-Control": "no-store" };
+export function loader() {
+  return methodNotAllowed("POST");
+}
 
-// This does not establish identity; issue #7 will provide real Moodle SSO.
-export async function action({ request }: Route.ActionArgs) {
-  try {
-    const studentId = await getStudentId(request);
-    if (!studentId) {
-      return Response.json({ error: "Unauthorized" }, { status: 401, headers });
-    }
-    return Response.json({ authenticated: true }, { headers });
-  } catch (error) {
-    if (error instanceof MissingServerConfigurationError) {
-      return Response.json(
-        { error: "Session configuration unavailable" },
-        { status: 503, headers },
-      );
-    }
-    throw error;
-  }
+export function action({ request }: { request: Request }) {
+  if (request.method !== "POST") return methodNotAllowed("POST");
+  return authResponse(async () => {
+    await requireStudentSession(request);
+    return Response.json({ authenticated: true }, { headers: privateHeaders });
+  });
 }

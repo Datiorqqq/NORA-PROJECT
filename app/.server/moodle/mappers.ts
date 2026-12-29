@@ -1,7 +1,6 @@
 import type { MoodleAssignment } from "./types";
 import type { DiAssignment } from "../di/types.ts";
-import { MoodleDataError } from "./errors";
-import { parseMoodleUrl } from "./moodleUrl";
+import { MoodleDataError, MoodleInvalidUrlError } from "./errors";
 
 export function dueDateToUTC(duedate: number | null | undefined): string | null {
   if (!duedate) {
@@ -12,13 +11,13 @@ export function dueDateToUTC(duedate: number | null | undefined): string | null 
 
 export function mapAssignment(a: MoodleAssignment, moodleUrl: string): DiAssignment {
   if (!Number.isSafeInteger(a.id) || a.id <= 0) {
-    throw new MoodleDataError("invalidassignment", "id has no valid value");
+    throw new MoodleDataError();
   }
   if (!Number.isSafeInteger(a.course) || a.course <= 0) {
-    throw new MoodleDataError("invalidcourse", "course has no valid value");
+    throw new MoodleDataError();
   }
   if (!Number.isSafeInteger(a.cmid) || a.cmid <= 0) {
-    throw new MoodleDataError("invalidcmid", "cmid has no valid value");
+    throw new MoodleDataError();
   }
   return {
     courseId: String(a.course),
@@ -31,6 +30,14 @@ export function mapAssignment(a: MoodleAssignment, moodleUrl: string): DiAssignm
 }
 
 export function buildSourceUrl(moodleUrl: string, cmid: number): string {
-  const base = parseMoodleUrl(moodleUrl);
+  let base: URL;
+  try {
+    base = new URL(moodleUrl);
+  } catch {
+    throw new MoodleInvalidUrlError();
+  }
+  if (base.protocol !== "https:") {
+    throw new MoodleInvalidUrlError();
+  }
   return `${base.origin}/mod/assign/view.php?id=${cmid}`;
 }
